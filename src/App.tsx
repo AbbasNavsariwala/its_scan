@@ -7,6 +7,7 @@ import {
   History,
   LogOut,
   Clock,
+  Menu,
   Search,
   ShieldCheck,
   Upload,
@@ -158,6 +159,7 @@ function Shell({
   path: string;
   onLogout: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const adminLinks = [
     [routes.dashboard, "Dashboard", BarChart3],
     [routes.users, "Users", UserPlus],
@@ -173,8 +175,13 @@ function Shell({
     [routes.teamSubmit, "Submit", Search]
   ] as const;
 
+  const goTo = (href: string) => {
+    navigate(href);
+    setMenuOpen(false);
+  };
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${menuOpen ? "nav-open" : ""}`}>
       <aside className="sidebar">
         <div className="sidebar-title">
           <ShieldCheck />
@@ -182,7 +189,7 @@ function Shell({
         </div>
         <nav>
           {teamLinks.map(([href, label, Icon]) => (
-            <button className={path === href ? "active" : ""} key={href} onClick={() => navigate(href)}>
+            <button className={path === href ? "active" : ""} key={href} onClick={() => goTo(href)}>
               <Icon size={18} />
               {label}
             </button>
@@ -190,7 +197,7 @@ function Shell({
           {session.user.role === "admin" && <div className="nav-divider" />}
           {session.user.role === "admin" &&
             adminLinks.map(([href, label, Icon]) => (
-              <button className={path === href ? "active" : ""} key={href} onClick={() => navigate(href)}>
+              <button className={path === href ? "active" : ""} key={href} onClick={() => goTo(href)}>
                 <Icon size={18} />
                 {label}
               </button>
@@ -203,6 +210,9 @@ function Shell({
       </aside>
       <section className="workspace">
         <header className="topbar">
+          <button className="menu-toggle" type="button" onClick={() => setMenuOpen((open) => !open)} aria-label="Toggle navigation">
+            <Menu size={22} />
+          </button>
           <div>
             <strong>{session.user.displayName || session.user.gmailId}</strong>
             <span>{session.user.role}</span>
