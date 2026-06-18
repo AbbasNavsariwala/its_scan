@@ -1,0 +1,91 @@
+import crypto from "node:crypto";
+import type { PersonInput } from "./types.js";
+
+const knownColumns = new Set([
+  "itsnumber",
+  "full_name",
+  "age",
+  "gender",
+  "phone",
+  "email",
+  "city",
+  "state",
+  "country"
+]);
+
+function blankToNull(value: unknown) {
+  const trimmed = String(value ?? "").trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+function normalizeItsNumber(value: unknown) {
+  const raw = String(value ?? "").trim();
+  const withoutSeparators = raw.replaceAll(/[,\s-]/g, "");
+
+  if (/^\d+(\.0+)?$/.test(withoutSeparators)) {
+    return withoutSeparators.replace(/\.0+$/, "");
+  }
+
+  if (/^\d+(\.\d+)?e\+?\d+$/i.test(withoutSeparators)) {
+    const numeric = Number(withoutSeparators);
+    if (Number.isSafeInteger(numeric)) {
+      return numeric.toFixed(0);
+    }
+  }
+
+  return withoutSeparators;
+}
+
+export function normalizePerson(record: Record<string, string>): PersonInput {
+  const extra: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (!knownColumns.has(key)) {
+      const normalized = blankToNull(value);
+      if (normalized !== null) {
+        extra[key] = normalized;
+      }
+    }
+  }
+
+  const ageText = blankToNull(record.age);
+  const age = ageText === null ? null : Number(ageText);
+
+  return {
+    itsnumber: normalizeItsNumber(record.itsnumber),
+    full_name: blankToNull(record.full_name),
+    age: Number.isFinite(age) ? age : null,
+    gender: blankToNull(record.gender),
+    phone: blankToNull(record.phone),
+    email: blankToNull(record.email),
+    city: blankToNull(record.city),
+    state: blankToNull(record.state),
+    country: blankToNull(record.country),
+    extra_json: Object.keys(extra).length > 0 ? JSON.stringify(extra) : null
+  };
+}
+
+export function validatePerson(person: PersonInput) {
+  const errors: string[] = [];
+  if (!/^\d{8}$/.test(person.itsnumber)) {
+    errors.push("itsnumber must be exactly 8 digits");
+  }
+  if (person.age !== null && (person.age < 0 || person.age > 130)) {
+    errors.push("age must be between 0 and 130");
+  }
+  return errors;
+}
+
+export function personHash(person: PersonInput) {
+  const business = {
+    full_name: person.full_name,
+    age: person.age,
+    gender: person.gender,
+    phone: person.phone,
+    email: person.email,
+    city: person.city,
+    state: person.state,
+    country: person.country,
+    extra_json: person.extra_json
+  };
+  return crypto.createHash("sha256").update(JSON.stringify(business)).digest();
+}

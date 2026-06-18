@@ -1,0 +1,754 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  BarChart3,
+  Database,
+  Download,
+  FileSpreadsheet,
+  History,
+  LogOut,
+  Clock,
+  Search,
+  ShieldCheck,
+  Upload,
+  UserPlus
+} from "lucide-react";
+import { ApiError, apiFetch, downloadCsv, loadSession, saveSession } from "./api";
+import {
+  type DirectoryRecord,
+  getPendingSubmissions,
+  queueSubmission,
+  refreshDirectory,
+  searchDirectory,
+  syncPendingSubmissions,
+  type PendingSubmission
+} from "./offline";
+import type { Dashboard, Session } from "./types";
+import { waazValues } from "./types";
+
+type Notice = { type: "success" | "error"; text: string } | null;
+
+const routes = {
+  login: "/login",
+  teamSubmit: "/team/submit",
+  dashboard: "/admin/dashboard",
+  users: "/admin/users",
+  importCsv: "/admin/import-csv",
+  importGoogle: "/admin/import-google-sheet",
+  sourceRecords: "/admin/source-records",
+  submissions: "/admin/submissions",
+  importBatches: "/admin/import-batches"
+};
+
+const adminApi = {
+  dashboard: "/manage/dashboard",
+  users: "/manage/users",
+  importCsv: "/manage/import/csv",
+  importGoogle: "/manage/import/google-sheet",
+  sourceRecords: "/manage/source-records",
+  sourceRecordsExport: "/manage/source-records/export",
+  submissions: "/manage/submissions",
+  submissionsExport: "/manage/submissions/export",
+  importBatches: "/manage/import-batches",
+  importBatchesExport: "/manage/import-batches/export",
+  lateCutoff: "/manage/settings/late-cutoff"
+};
+
+function navigate(path: string) {
+  window.history.pushState({}, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
+function App() {
+  const [path, setPath] = useState(window.location.pathname === "/" ? routes.login : window.location.pathname);
+  const [session, setSession] = useState<Session | null>(() => loadSession());
+
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname === "/" ? routes.login : window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    if (!session && path !== routes.login) {
+      navigate(routes.login);
+    }
+    if (session && path === routes.login) {
+      navigate(session.user.role === "admin" ? routes.dashboard : routes.teamSubmit);
+    }
+  }, [path, session]);
+
+  const logout = () => {
+    saveSession(null);
+    setSession(null);
+    navigate(routes.login);
+  };
+
+  if (!session) {
+    return <LoginPage onLogin={setSession} />;
+  }
+
+  return (
+    <Shell session={session} path={path} onLogout={logout}>
+      {path === routes.teamSubmit && <TeamSubmit />}
+      {session.user.role === "admin" && path === routes.dashboard && <AdminDashboard />}
+      {session.user.role === "admin" && path === routes.users && <UserManagement />}
+      {session.user.role === "admin" && path === routes.importCsv && <CsvImport />}
+      {session.user.role === "admin" && path === routes.importGoogle && <GoogleImport />}
+      {session.user.role === "admin" && path === routes.sourceRecords && <SourceRecords />}
+      {session.user.role === "admin" && path === routes.submissions && <Submissions />}
+      {session.user.role === "admin" && path === routes.importBatches && <ImportBatches />}
+      {session.user.role === "admin" && path === "/admin/late-cutoff" && <LateCutoffSettings />}
+    </Shell>
+  );
+}
+
+function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
+  const [gmailId, setGmailId] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      const session = await apiFetch<Session>("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ gmailId, password })
+      }, null);
+      saveSession(session);
+      onLogin(session);
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="login-screen">
+      <form className="login-panel" onSubmit={submit}>
+        <div className="brand-mark"><ShieldCheck size={30} /></div>
+        <h1>ITS Scan</h1>
+        <p>Admin and team attendance workflow</p>
+        <label>
+          Gmail ID
+          <input value={gmailId} onChange={(event) => setGmailId(event.target.value)} type="email" autoComplete="username" />
+        </label>
+        <label>
+          Temporary password
+          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" />
+        </label>
+        <button className="primary" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
+function Shell({
+  children,
+  session,
+  path,
+  onLogout
+}: {
+  children: ReactNode;
+  session: Session;
+  path: string;
+  onLogout: () => void;
+}) {
+  const adminLinks = [
+    [routes.dashboard, "Dashboard", BarChart3],
+    [routes.users, "Users", UserPlus],
+    [routes.importCsv, "CSV Import", Upload],
+    [routes.importGoogle, "Sheet Import", FileSpreadsheet],
+    [routes.sourceRecords, "Source Records", Database],
+    [routes.submissions, "Submissions", History],
+    [routes.importBatches, "Import Batches", FileSpreadsheet],
+    ["/admin/late-cutoff", "Late Cutoff", Clock]
+  ] as const;
+
+  const teamLinks = [
+    [routes.teamSubmit, "Submit", Search]
+  ] as const;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar-title">
+          <ShieldCheck />
+          <span>ITS Scan</span>
+        </div>
+        <nav>
+          {teamLinks.map(([href, label, Icon]) => (
+            <button className={path === href ? "active" : ""} key={href} onClick={() => navigate(href)}>
+              <Icon size={18} />
+              {label}
+            </button>
+          ))}
+          {session.user.role === "admin" && <div className="nav-divider" />}
+          {session.user.role === "admin" &&
+            adminLinks.map(([href, label, Icon]) => (
+              <button className={path === href ? "active" : ""} key={href} onClick={() => navigate(href)}>
+                <Icon size={18} />
+                {label}
+              </button>
+            ))}
+        </nav>
+        <button className="logout" onClick={onLogout}>
+          <LogOut size={18} />
+          Sign out
+        </button>
+      </aside>
+      <section className="workspace">
+        <header className="topbar">
+          <div>
+            <strong>{session.user.displayName || session.user.gmailId}</strong>
+            <span>{session.user.role}</span>
+          </div>
+        </header>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+function TeamSubmit() {
+  const [waazValue, setWaazValue] = useState("2-Waaz");
+  const [itsnumber, setItsnumber] = useState("");
+  const [submittedName, setSubmittedName] = useState("");
+  const [matches, setMatches] = useState<DirectoryRecord[]>([]);
+  const [selectedPerson, setSelectedPerson] = useState<DirectoryRecord | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+  const [pendingCount, setPendingCount] = useState(() => getPendingSubmissions().length);
+  const [syncing, setSyncing] = useState(false);
+  const exactMatch =
+    (selectedPerson?.itsnumber === itsnumber ? selectedPerson.full_name : null) ||
+    matches.find((match) => match.itsnumber === itsnumber)?.full_name ||
+    null;
+  const visibleMatches = itsnumber.length === 8 ? matches.filter((match) => match.itsnumber === itsnumber) : matches;
+
+  useEffect(() => {
+    const prefix = itsnumber.replace(/\D/g, "").slice(0, 8);
+    setItsnumber(prefix);
+    if (selectedPerson && selectedPerson.itsnumber !== prefix) {
+      setSelectedPerson(null);
+    }
+    if (prefix.length < 2) {
+      setMatches([]);
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      const localMatches = searchDirectory(prefix);
+      if (localMatches.length > 0 || !navigator.onLine) {
+        setMatches(localMatches);
+        return;
+      }
+
+      try {
+        const payload = await apiFetch<{ results: DirectoryRecord[] }>(`/team/search-its?prefix=${prefix}`);
+        setMatches(payload.results);
+      } catch {
+        setMatches(localMatches);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [itsnumber]);
+
+  useEffect(() => {
+    refreshDirectory()
+      .catch(() => undefined);
+  }, []);
+
+  async function syncQueue() {
+    setSyncing(true);
+    try {
+      const result = await syncPendingSubmissions();
+      setPendingCount(result.remaining);
+      if (result.synced > 0) {
+        setNotice({ type: "success", text: `Synced ${result.synced} pending submissions.` });
+      }
+    } catch {
+      setPendingCount(getPendingSubmissions().length);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  useEffect(() => {
+    const onOnline = () => {
+      refreshDirectory()
+        .catch(() => undefined);
+      void syncQueue();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    const payload: PendingSubmission = {
+      waazValue,
+      itsnumber,
+      submittedName,
+      clientRequestId: crypto.randomUUID(),
+      queuedAt: new Date().toISOString()
+    };
+
+    const saveOffline = () => {
+      queueSubmission(payload);
+      setPendingCount(getPendingSubmissions().length);
+      setNotice({ type: "success", text: "Saved offline. It will sync when internet returns." });
+      setItsnumber("");
+      setSubmittedName("");
+      setMatches([]);
+      setSelectedPerson(null);
+    };
+
+    let timeout: number | null = null;
+    try {
+      if (!navigator.onLine) {
+        saveOffline();
+        return;
+      }
+
+      const controller = new AbortController();
+      timeout = window.setTimeout(() => controller.abort(), 8000);
+      await apiFetch("/team/submit", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      setNotice({ type: "success", text: "Submission saved." });
+      setItsnumber("");
+      setSubmittedName("");
+      setMatches([]);
+      setSelectedPerson(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) {
+        setNotice({ type: "error", text: error.message });
+      } else {
+        saveOffline();
+      }
+    } finally {
+      if (timeout !== null) {
+        window.clearTimeout(timeout);
+      }
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>Waaz Submission</h1>
+      <div className="offline-status">
+        <span>{navigator.onLine ? "Online" : "Offline mode"}</span>
+        <span>{pendingCount} pending</span>
+        <button type="button" className="secondary compact" disabled={syncing || pendingCount === 0} onClick={syncQueue}>
+          {syncing ? "Syncing..." : "Sync now"}
+        </button>
+      </div>
+      <form className="form-stack" onSubmit={submit}>
+        <label>
+          Waaz
+          <select value={waazValue} onChange={(event) => setWaazValue(event.target.value)}>
+            {waazValues.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>
+          ITS number
+          <input inputMode="numeric" value={itsnumber} maxLength={8} onChange={(event) => setItsnumber(event.target.value)} />
+        </label>
+        {visibleMatches.length > 0 && (
+          <div className="suggestions">
+            {visibleMatches.map((match) => (
+              <button
+                type="button"
+                key={match.itsnumber}
+                onClick={() => {
+                  setItsnumber(match.itsnumber);
+                  setSelectedPerson(match);
+                  setMatches([]);
+                }}
+              >
+                <strong>{match.itsnumber}</strong>
+                <span>{match.full_name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {exactMatch ? (
+          <div className="selected-person">Selected: {exactMatch}</div>
+        ) : itsnumber.length === 8 ? (
+          <label>
+            Name if not found
+            <input value={submittedName} onChange={(event) => setSubmittedName(event.target.value)} placeholder="Defaults to Mehman" />
+          </label>
+        ) : null}
+        <button className="primary" disabled={busy || itsnumber.length !== 8}>{busy ? "Saving..." : "Submit"}</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
+function AdminDashboard() {
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+
+  useEffect(() => {
+    apiFetch<Dashboard>(adminApi.dashboard)
+      .then(setDashboard)
+      .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
+  }, []);
+
+  if (!dashboard) {
+    return <main className="page"><Notice notice={notice} /><p>Loading dashboard...</p></main>;
+  }
+
+  const cards = [
+    ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
+    ["Total submissions", dashboard.cards.totalSubmissions, routes.submissions],
+    ["Raza Mumineen", dashboard.cards.foundCount, `${routes.submissions}?found=true`],
+    ["Non-Raza Mumineen", dashboard.cards.notFoundCount, `${routes.submissions}?found=false`],
+    ["Late", dashboard.cards.lateCount, `${routes.submissions}?late=true`],
+    ["On time", dashboard.cards.onTimeCount, `${routes.submissions}?late=false`]
+  ] as const;
+
+  return (
+    <main className="page">
+      <h1>Admin Dashboard</h1>
+      <div className="metric-grid">
+        {cards.map(([label, value, href]) => (
+          <button className="metric" key={label} onClick={() => navigate(href)}>
+            <span>{label}</span>
+            <strong>{value ?? 0}</strong>
+          </button>
+        ))}
+      </div>
+      <div className="dashboard-grid">
+        <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />
+        <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" />
+        <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" />
+        <Chart title="City" points={dashboard.locationBreakdown} param="city" />
+      </div>
+      <section className="table-section">
+        <h2>Recent submissions</h2>
+        <Table rows={dashboard.recentSubmissions} />
+      </section>
+    </main>
+  );
+}
+
+function Chart({ title, points, param }: { title: string; points: { label: string; value: number }[]; param?: string }) {
+  const max = Math.max(...points.map((point) => Number(point.value)), 1);
+  return (
+    <section className="chart-panel">
+      <h2>{title}</h2>
+      {points.length === 0 && <p className="muted">No data yet.</p>}
+      {points.map((point) => (
+        <button
+          className="bar-row"
+          key={point.label}
+          onClick={() => param && navigate(`${routes.submissions}?${param}=${encodeURIComponent(point.label)}`)}
+        >
+          <span>{point.label}</span>
+          <div><i style={{ width: `${(Number(point.value) / max) * 100}%` }} /></div>
+          <strong>{point.value}</strong>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function UserManagement() {
+  const [notice, setNotice] = useState<Notice>(null);
+  const [form, setForm] = useState({ gmailId: "", displayName: "", role: "team", temporaryPassword: "" });
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await apiFetch(adminApi.users, { method: "POST", body: JSON.stringify(form) });
+      setNotice({ type: "success", text: "User created." });
+      setForm({ gmailId: "", displayName: "", role: "team", temporaryPassword: "" });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>User Management</h1>
+      <form className="form-stack" onSubmit={submit}>
+        <label>Gmail ID<input value={form.gmailId} onChange={(event) => setForm({ ...form, gmailId: event.target.value })} /></label>
+        <label>Display name<input value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
+        <label>Role<select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="team">team</option><option value="admin">admin</option></select></label>
+        <label>Temporary password<input type="password" value={form.temporaryPassword} onChange={(event) => setForm({ ...form, temporaryPassword: event.target.value })} /></label>
+        <button className="primary">Create user</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
+function CsvImport() {
+  const [notice, setNotice] = useState<Notice>(null);
+  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
+
+  async function onFile(file: File | null) {
+    if (!file) return;
+    try {
+      const csvText = await file.text();
+      const result = await apiFetch<{ summary: Record<string, unknown> }>(adminApi.importCsv, {
+        method: "POST",
+        body: JSON.stringify({ csvText, fileName: file.name })
+      });
+      setSummary(result.summary);
+      setNotice({ type: "success", text: "CSV import completed." });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>CSV Import</h1>
+      <label className="file-drop">
+        <Upload />
+        <span>Select CSV file</span>
+        <input type="file" accept=".csv,text/csv" onChange={(event) => onFile(event.target.files?.[0] ?? null)} />
+      </label>
+      <Notice notice={notice} />
+      {summary && <pre className="summary">{JSON.stringify(summary, null, 2)}</pre>}
+    </main>
+  );
+}
+
+function GoogleImport() {
+  const [form, setForm] = useState({ googleSheetId: "", tabName: "", headerRow: 1 });
+  const [notice, setNotice] = useState<Notice>(null);
+  const [summary, setSummary] = useState<Record<string, unknown> | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const result = await apiFetch<{ summary: Record<string, unknown> }>(adminApi.importGoogle, {
+        method: "POST",
+        body: JSON.stringify(form)
+      });
+      setSummary(result.summary);
+      setNotice({ type: "success", text: "Google Sheet import completed." });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>Google Sheet Import</h1>
+      <form className="form-stack" onSubmit={submit}>
+        <label>Sheet ID<input value={form.googleSheetId} onChange={(event) => setForm({ ...form, googleSheetId: event.target.value })} /></label>
+        <label>Tab name<input value={form.tabName} onChange={(event) => setForm({ ...form, tabName: event.target.value })} /></label>
+        <label>Header row<input type="number" min={1} value={form.headerRow} onChange={(event) => setForm({ ...form, headerRow: Number(event.target.value) })} /></label>
+        <button className="primary">Import sheet</button>
+      </form>
+      <Notice notice={notice} />
+      {summary && <pre className="summary">{JSON.stringify(summary, null, 2)}</pre>}
+    </main>
+  );
+}
+
+const timezones = [
+  ["Eastern Time", "America/New_York"],
+  ["Central Time", "America/Chicago"],
+  ["Mountain Time", "America/Denver"],
+  ["Pacific Time", "America/Los_Angeles"],
+  ["UTC", "UTC"],
+  ["India Time", "Asia/Kolkata"]
+] as const;
+
+function LateCutoffSettings() {
+  const [form, setForm] = useState({ enabled: false, cutoffTime: "10:30", timezone: "America/New_York", effectiveDate: "1970-01-01" });
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    apiFetch<{ setting: typeof form }>(adminApi.lateCutoff)
+      .then((payload) => setForm(payload.setting))
+      .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await apiFetch<{ rowsRecalculated: number }>(adminApi.lateCutoff, {
+        method: "PUT",
+        body: JSON.stringify(form)
+      });
+      const refreshed = await apiFetch<{ setting: typeof form }>(adminApi.lateCutoff);
+      setForm(refreshed.setting);
+      setNotice({ type: "success", text: `Late cutoff saved. Recalculated ${result.rowsRecalculated} submissions.` });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>Late Cutoff</h1>
+      <form className="form-stack" onSubmit={submit}>
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
+          />
+          Enable late marking
+        </label>
+        <label>
+          Daily cutoff time
+          <input
+            type="time"
+            value={form.cutoffTime}
+            onChange={(event) => setForm({ ...form, cutoffTime: event.target.value })}
+          />
+        </label>
+        <label>
+          Timezone
+          <select value={form.timezone} onChange={(event) => setForm({ ...form, timezone: event.target.value })}>
+            {timezones.map(([label, value]) => (
+              <option key={value} value={value}>{`${label} - ${value}`}</option>
+            ))}
+          </select>
+        </label>
+        <div className="selected-person">Applies from local date: {form.effectiveDate}</div>
+        <button className="primary" disabled={busy}>{busy ? "Saving..." : "Save cutoff"}</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
+function SourceRecords() {
+  return <DataPage title="Source Records" path={adminApi.sourceRecords} dataKey="records" exportPath={adminApi.sourceRecordsExport} exportName="source-records.csv" searchable />;
+}
+
+function Submissions() {
+  const query = window.location.search;
+  return <DataPage title="Submissions" path={`${adminApi.submissions}${query}`} dataKey="submissions" exportPath={`${adminApi.submissionsExport}${query}`} exportName="submissions.csv" searchable />;
+}
+
+function ImportBatches() {
+  return <DataPage title="Import Batches" path={adminApi.importBatches} dataKey="batches" exportPath={adminApi.importBatchesExport} exportName="import-batches.csv" />;
+}
+
+function DataPage({
+  title,
+  path,
+  dataKey,
+  exportPath,
+  exportName,
+  searchable = false
+}: {
+  title: string;
+  path: string;
+  dataKey: string;
+  exportPath?: string;
+  exportName?: string;
+  searchable?: boolean;
+}) {
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [search, setSearch] = useState("");
+  const queryPath = useMemo(() => withSearchParam(path, search), [path, search]);
+  const exportQueryPath = useMemo(() => exportPath ? withSearchParam(exportPath, search) : undefined, [exportPath, search]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      apiFetch<Record<string, Record<string, unknown>[]>>(queryPath)
+      .then((payload) => setRows(payload[dataKey] ?? []))
+      .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [dataKey, queryPath]);
+
+  return (
+    <main className="page">
+      <div className="page-heading">
+        <h1>{title}</h1>
+        {exportQueryPath && exportName && (
+          <button className="secondary" onClick={() => downloadCsv(exportQueryPath, exportName)}>
+            <Download size={18} />
+            Export CSV
+          </button>
+        )}
+      </div>
+      {searchable && (
+        <label className="table-search">
+          Search
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search any table value" />
+        </label>
+      )}
+      <Notice notice={notice} />
+      <Table rows={rows} />
+    </main>
+  );
+}
+
+function withSearchParam(path: string, search: string) {
+  const trimmed = search.trim();
+  if (!trimmed) {
+    return path;
+  }
+
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}q=${encodeURIComponent(trimmed)}`;
+}
+
+function Table({ rows }: { rows: Record<string, unknown>[] }) {
+  const columns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
+  if (rows.length === 0) {
+    return <p className="muted">No rows yet.</p>;
+  }
+
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={String(row.id ?? row.submission_id ?? row.itsnumber ?? index)}>
+              {columns.map((column) => <td key={column}>{formatCell(row[column])}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function formatCell(value: unknown) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return new Date(value).toLocaleString();
+  }
+  return String(value);
+}
+
+function Notice({ notice }: { notice: Notice }) {
+  if (!notice) return null;
+  return <div className={`notice ${notice.type}`}>{notice.text}</div>;
+}
+
+export default App;

@@ -1,0 +1,14 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "SQL_CONNECTION_STRING": "Server=tcp:localhost,1433;Database=its_scan;User ID=sa;Password=ItsScan_dev_2026!;Encrypt=true;TrustServerCertificate=true;",
+    "JWT_SECRET": "replace-with-a-long-random-local-secret",
+    "GOOGLE_API_KEY": ""
+  },
+  "Host": {
+    "CORS": "http://localhost:5173",
+    "CORSCredentials": false
+  }
+}

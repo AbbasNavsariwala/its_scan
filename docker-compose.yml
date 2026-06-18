@@ -1,0 +1,14 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    container_name: its-scan-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: "ItsScan_dev_2026!"
+    ports:
+      - "1433:1433"
+    volumes:
+      - its-scan-sql-edge-data-v2:/var/opt/mssql
+volumes:
+  its-scan-sql-edge-data-v2:
