@@ -112,6 +112,7 @@ export async function getDashboard(filters: Filters) {
   const pool = await getPool();
   const request = pool.request();
   const where = applySubmissionFilters(request, filters);
+  request.input("not_attended_waaz", sql.NVarChar(20), filters.waaz ?? null);
   const waazChartFilters = { ...filters, waaz: null };
   const waazChartRequest = pool.request();
   const waazChartWhere = applySubmissionFilters(waazChartRequest, waazChartFilters);
@@ -123,7 +124,16 @@ export async function getDashboard(filters: Filters) {
       (SELECT COUNT(*) FROM dbo.team_submission s LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber WHERE ${where} AND s.found_in_source = 1) AS foundCount,
       (SELECT COUNT(*) FROM dbo.team_submission s LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber WHERE ${where} AND s.found_in_source = 0) AS notFoundCount,
       (SELECT COUNT(*) FROM dbo.team_submission s LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber WHERE ${where} AND s.is_late = 1) AS lateCount,
-      (SELECT COUNT(*) FROM dbo.team_submission s LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber WHERE ${where} AND s.is_late = 0) AS onTimeCount;
+      (SELECT COUNT(*) FROM dbo.team_submission s LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber WHERE ${where} AND s.is_late = 0) AS onTimeCount,
+      (SELECT COUNT(*)
+       FROM dbo.source_person_current p
+       WHERE p.is_current = 1
+         AND NOT EXISTS (
+           SELECT 1
+           FROM dbo.team_submission s
+           WHERE s.itsnumber = p.itsnumber
+             AND (@not_attended_waaz IS NULL OR s.waaz_value = @not_attended_waaz)
+         )) AS notAttendedCount;
 
     SELECT TOP 1 *
     FROM dbo.import_batch

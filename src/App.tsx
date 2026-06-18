@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   BarChart3,
   Database,
@@ -508,7 +508,7 @@ function AdminDashboard() {
     });
   const notAttendedPath = withSearchParams(routes.notAttended, selectedWaaz ? { waaz: selectedWaaz } : {});
 
-  const totalNotAttended = Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0));
+  const totalNotAttended = Number(dashboard.cards.notAttendedCount ?? Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0)));
   const cards = [
     ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
     ["Total Attended", dashboard.cards.totalSubmissions, filteredSubmissions()],
@@ -771,6 +771,8 @@ function Submissions() {
 
 type NotAttendedResponse = {
   records: Record<string, unknown>[];
+  totalCount: number;
+  selectedWaazCount: number;
   waazValue: string;
 };
 
@@ -785,29 +787,44 @@ function NotAttended() {
   const initialWaaz = waazValues.includes(queryWaaz as (typeof waazValues)[number]) ? queryWaaz : "";
   const [waazValue, setWaazValue] = useState(initialWaaz);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [selectedWaazCount, setSelectedWaazCount] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<Notice>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const activeWaazRequest = useRef("");
 
   async function loadNotAttended(nextWaaz = waazValue) {
     if (!nextWaaz) {
       setRows([]);
+      setTotalCount(0);
+      setSelectedWaazCount(0);
       setSelected(new Set());
       return;
     }
 
+    activeWaazRequest.current = nextWaaz;
     setLoading(true);
     setNotice(null);
     try {
       const payload = await apiFetch<NotAttendedResponse>(`${adminApi.notAttended}?waaz=${encodeURIComponent(nextWaaz)}`);
+      if (activeWaazRequest.current !== nextWaaz) {
+        return;
+      }
       setRows(payload.records);
+      setTotalCount(payload.totalCount);
+      setSelectedWaazCount(payload.selectedWaazCount);
       setSelected(new Set());
     } catch (error) {
-      setNotice({ type: "error", text: (error as Error).message });
+      if (activeWaazRequest.current === nextWaaz) {
+        setNotice({ type: "error", text: (error as Error).message });
+      }
     } finally {
-      setLoading(false);
+      if (activeWaazRequest.current === nextWaaz) {
+        setLoading(false);
+      }
     }
   }
 
@@ -908,7 +925,11 @@ function NotAttended() {
           <input type="checkbox" checked={allSelected} disabled={filteredRows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
           Select all visible
         </label>
-        {waazValue && <span className="muted">Showing {filteredRows.length} of {rows.length}</span>}
+        {waazValue && (
+          <span className="muted">
+            Showing {filteredRows.length} of {rows.length} loaded. Selected Waaz total: {selectedWaazCount}. Module total: {totalCount}
+          </span>
+        )}
         <button className="primary" type="button" disabled={!waazValue || selected.size === 0 || submitting} onClick={submitSelected}>
           {submitting ? "Submitting..." : `Submit ${selected.size} as Attended`}
         </button>

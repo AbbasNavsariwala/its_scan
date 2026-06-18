@@ -26,6 +26,7 @@ export type Dashboard = {
     notFoundCount: number;
     lateCount: number;
     onTimeCount: number;
+    notAttendedCount?: number;
   };
   latestImport: Record<string, unknown> | null;
   recentSubmissions: Record<string, unknown>[];

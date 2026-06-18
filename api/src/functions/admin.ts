@@ -378,30 +378,79 @@ app.http("admin-not-attended", {
         .request()
         .input("waaz_value", sql.NVarChar(20), waazValue)
         .query(`
-          SELECT TOP 1000
-            p.itsnumber AS [Mumin Id],
-            JSON_VALUE(p.extra_json, '$.hof_id') AS [Hof Id],
-            p.full_name AS Fullname,
-            p.gender AS Gender,
-            p.age AS Age,
-            JSON_VALUE(p.extra_json, '$.jamaat') AS Jamaat,
-            JSON_VALUE(p.extra_json, '$.idara') AS Idara,
-            JSON_VALUE(p.extra_json, '$.category') AS Category,
-            JSON_VALUE(p.extra_json, '$.venue_waaz') AS [Venue (Waaz)],
-            p.city AS City,
-            JSON_VALUE(p.extra_json, '$.local_mehman') AS [Local/Mehman]
+          WITH waaz_values AS (
+            SELECT *
+            FROM (VALUES
+              ('2-Waaz'),
+              ('3-Waaz'),
+              ('4-Waaz'),
+              ('5-Waaz'),
+              ('6-Waaz'),
+              ('7-Waaz'),
+              ('8-Waaz'),
+              ('9-Waaz'),
+              ('10-Waaz')
+            ) AS waaz(waaz_value)
+          )
+          SELECT COUNT(*) AS totalCount
           FROM dbo.source_person_current p
+          CROSS JOIN waaz_values w
           WHERE p.is_current = 1
             AND NOT EXISTS (
               SELECT 1
               FROM dbo.team_submission s
               WHERE s.itsnumber = p.itsnumber
-                AND s.waaz_value = @waaz_value
-            )
+                AND s.waaz_value = w.waaz_value
+            );
+
+          WITH not_attended AS (
+            SELECT p.*
+            FROM dbo.source_person_current p
+            WHERE p.is_current = 1
+              AND NOT EXISTS (
+                SELECT 1
+                FROM dbo.team_submission s
+                WHERE s.itsnumber = p.itsnumber
+                  AND s.waaz_value = @waaz_value
+              )
+          )
+          SELECT COUNT(*) AS selectedWaazCount
+          FROM not_attended;
+
+          WITH not_attended AS (
+            SELECT p.*
+            FROM dbo.source_person_current p
+            WHERE p.is_current = 1
+              AND NOT EXISTS (
+                SELECT 1
+                FROM dbo.team_submission s
+                WHERE s.itsnumber = p.itsnumber
+                  AND s.waaz_value = @waaz_value
+              )
+          )
+          SELECT TOP 1000
+            p.itsnumber AS [Mumin Id],
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.hof_id') ELSE NULL END AS [Hof Id],
+            p.full_name AS Fullname,
+            p.gender AS Gender,
+            p.age AS Age,
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END AS Jamaat,
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.idara') ELSE NULL END AS Idara,
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.category') ELSE NULL END AS Category,
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.venue_waaz') ELSE NULL END AS [Venue (Waaz)],
+            p.city AS City,
+            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.local_mehman') ELSE NULL END AS [Local/Mehman]
+          FROM not_attended p
           ORDER BY p.itsnumber
         `);
 
-      return json(200, { waazValue, records: result.recordset });
+      const recordsets = result.recordsets as unknown as Array<Record<string, unknown>[]>;
+      return json(200, {
+        waazValue,
+        totalCount: Number(recordsets[0]?.[0]?.totalCount ?? 0),
+        selectedWaazCount: Number(recordsets[1]?.[0]?.selectedWaazCount ?? 0),
+        records: recordsets[2] ?? []
+      });
     } catch (error) {
       return errorResponse(error);
     }
