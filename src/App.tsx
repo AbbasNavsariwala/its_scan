@@ -502,9 +502,11 @@ function AdminDashboard() {
       ...params
     });
 
+  const totalNotAttended = Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0));
   const cards = [
     ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
-    ["Total submissions", dashboard.cards.totalSubmissions, filteredSubmissions()],
+    ["Total Attended", dashboard.cards.totalSubmissions, filteredSubmissions()],
+    ["Total Not Attended", totalNotAttended, routes.sourceRecords],
     ["Raza Mumineen", dashboard.cards.foundCount, filteredSubmissions({ found: "true" })],
     ["Non-Raza Mumineen", dashboard.cards.notFoundCount, filteredSubmissions({ found: "false" })],
     ["Late", dashboard.cards.lateCount, filteredSubmissions({ late: "true" })],
