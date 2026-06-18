@@ -70,8 +70,15 @@ export function requireAuth(request: HttpRequest): AuthUser {
       displayName: typeof payload.displayName === "string" ? payload.displayName : null,
       role
     };
-  } catch {
-    throw Object.assign(new Error("Invalid or expired authorization token."), { status: 401 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown token error";
+    console.warn("Authorization token rejected", {
+      message,
+      hasAuthorizationHeader: Boolean(header),
+      hasAppAuthHeader: Boolean(appHeader),
+      tokenLength: token.length
+    });
+    throw Object.assign(new Error(`Invalid or expired authorization token: ${message}`), { status: 401 });
   }
 }
 
