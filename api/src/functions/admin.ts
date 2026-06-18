@@ -280,7 +280,7 @@ app.http("admin-submissions", {
       }
       const where = whereParts.join(" AND ");
       const result = await sqlRequest.query(`
-        SELECT TOP 500 s.*, ${submissionSourceDetailSelect}
+        SELECT TOP 100 s.*, ${submissionSourceDetailSelect}
         FROM dbo.team_submission s
         LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
         WHERE ${where}

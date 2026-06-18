@@ -765,6 +765,23 @@ function ImportBatches() {
   return <DataPage title="Import Batches" path={adminApi.importBatches} dataKey="batches" exportPath={adminApi.importBatchesExport} exportName="import-batches.csv" />;
 }
 
+const dataPageCachePrefix = "its-scan-data-page:";
+
+function loadDataPageCache(path: string, dataKey: string) {
+  const raw = localStorage.getItem(`${dataPageCachePrefix}${dataKey}:${path}`);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Record<string, unknown>[];
+  } catch {
+    localStorage.removeItem(`${dataPageCachePrefix}${dataKey}:${path}`);
+    return null;
+  }
+}
+
+function saveDataPageCache(path: string, dataKey: string, rows: Record<string, unknown>[]) {
+  localStorage.setItem(`${dataPageCachePrefix}${dataKey}:${path}`, JSON.stringify(rows));
+}
+
 function DataPage({
   title,
   path,
@@ -780,16 +797,25 @@ function DataPage({
   exportName?: string;
   searchable?: boolean;
 }) {
-  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [rows, setRows] = useState<Record<string, unknown>[]>(() => loadDataPageCache(path, dataKey) ?? []);
   const [notice, setNotice] = useState<Notice>(null);
   const [search, setSearch] = useState("");
   const queryPath = useMemo(() => withSearchParam(path, search), [path, search]);
   const exportQueryPath = useMemo(() => exportPath ? withSearchParam(exportPath, search) : undefined, [exportPath, search]);
 
   useEffect(() => {
+    const cached = loadDataPageCache(queryPath, dataKey);
+    if (cached) {
+      setRows(cached);
+    }
+
     const timer = window.setTimeout(() => {
       apiFetch<Record<string, Record<string, unknown>[]>>(queryPath)
-      .then((payload) => setRows(payload[dataKey] ?? []))
+      .then((payload) => {
+        const nextRows = payload[dataKey] ?? [];
+        saveDataPageCache(queryPath, dataKey, nextRows);
+        setRows(nextRows);
+      })
       .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
     }, 250);
 
