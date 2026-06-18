@@ -425,6 +425,14 @@ select:focus {
   margin-top: 18px;
 }
 
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+
 .table-wrap {
   width: 100%;
   overflow: auto;
@@ -577,6 +585,11 @@ th {
 
   .dashboard-actions {
     width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bulk-actions {
     align-items: stretch;
     flex-direction: column;
   }

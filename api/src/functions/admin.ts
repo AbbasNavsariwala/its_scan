@@ -1,10 +1,12 @@
 import { app, type HttpRequest } from "@azure/functions";
 import bcrypt from "bcryptjs";
+import crypto from "node:crypto";
 import { getPool, sql } from "../lib/db.js";
 import { csvResponse, errorResponse, json, requireAuth, requireRole } from "../lib/http.js";
 import { importCsvText, importPublicGoogleSheetXlsx } from "../lib/importService.js";
 import {
   getLateCutoffSetting,
+  isSubmissionLate,
   recalculateLateSubmissions,
   saveLateCutoffSetting,
   settingWithEffectiveDate,
@@ -13,6 +15,7 @@ import {
 } from "../lib/lateCutoff.js";
 import { applySubmissionFilters, getDashboard, getFilters } from "../lib/queries.js";
 import { toCsv } from "../lib/csv.js";
+import { waazValues, type WaazValue } from "../lib/types.js";
 
 type CreateUserBody = {
   gmailId?: string;
@@ -33,6 +36,11 @@ type GoogleImportBody = {
 };
 
 type LateCutoffBody = Partial<LateCutoffSetting>;
+
+type BulkAttendBody = {
+  waazValue?: WaazValue;
+  itsnumbers?: string[];
+};
 
 const sourceRecordSelect = `
   itsnumber AS [Mumin Id],
@@ -346,6 +354,144 @@ app.http("admin-submissions-export", {
         ORDER BY s.submitted_at DESC
       `);
       return csvResponse("submissions.csv", toCsv(result.recordset));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-not-attended", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "manage/not-attended",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      const waazValue = String(new URL(request.url).searchParams.get("waaz") ?? "") as WaazValue;
+      if (!waazValues.includes(waazValue)) {
+        return json(400, { error: "Valid Waaz value is required." });
+      }
+
+      const pool = await getPool();
+      const result = await pool
+        .request()
+        .input("waaz_value", sql.NVarChar(20), waazValue)
+        .query(`
+          SELECT TOP 1000
+            p.itsnumber AS [Mumin Id],
+            JSON_VALUE(p.extra_json, '$.hof_id') AS [Hof Id],
+            p.full_name AS Fullname,
+            p.gender AS Gender,
+            p.age AS Age,
+            JSON_VALUE(p.extra_json, '$.jamaat') AS Jamaat,
+            JSON_VALUE(p.extra_json, '$.idara') AS Idara,
+            JSON_VALUE(p.extra_json, '$.category') AS Category,
+            JSON_VALUE(p.extra_json, '$.venue_waaz') AS [Venue (Waaz)],
+            p.city AS City,
+            JSON_VALUE(p.extra_json, '$.local_mehman') AS [Local/Mehman]
+          FROM dbo.source_person_current p
+          WHERE p.is_current = 1
+            AND NOT EXISTS (
+              SELECT 1
+              FROM dbo.team_submission s
+              WHERE s.itsnumber = p.itsnumber
+                AND s.waaz_value = @waaz_value
+            )
+          ORDER BY p.itsnumber
+        `);
+
+      return json(200, { waazValue, records: result.recordset });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-not-attended-submit", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "manage/not-attended/submit",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      const body = (await request.json()) as BulkAttendBody;
+      const waazValue = body.waazValue;
+      const itsnumbers = Array.from(new Set((body.itsnumbers ?? []).map((value) => String(value).replace(/\D/g, "").slice(0, 8))));
+
+      if (!waazValue || !waazValues.includes(waazValue)) {
+        return json(400, { error: "Valid Waaz value is required." });
+      }
+      if (itsnumbers.length === 0) {
+        return json(400, { error: "At least one Mumin Id is required." });
+      }
+      if (itsnumbers.length > 500) {
+        return json(400, { error: "Submit 500 or fewer records at a time." });
+      }
+      if (itsnumbers.some((itsnumber) => !/^\d{8}$/.test(itsnumber))) {
+        return json(400, { error: "Every Mumin Id must be exactly 8 digits." });
+      }
+
+      const submittedAt = new Date();
+      const lateSetting = await getLateCutoffSetting();
+      const isLate = isSubmissionLate(submittedAt, lateSetting);
+      const requestId = crypto.randomUUID();
+      const pool = await getPool();
+      const result = await pool
+        .request()
+        .input("itsnumbers_json", sql.NVarChar(sql.MAX), JSON.stringify(itsnumbers))
+        .input("waaz_value", sql.NVarChar(20), waazValue)
+        .input("submitted_by_user_id", sql.Int, user.userId)
+        .input("submitted_by_gmail", sql.NVarChar(255), user.gmailId)
+        .input("submitted_at", sql.DateTime2, submittedAt)
+        .input("is_late", sql.Bit, isLate)
+        .input("request_id", sql.NVarChar(36), requestId)
+        .query(`
+          DECLARE @inserted TABLE (submission_id INT NOT NULL);
+
+          WITH requested AS (
+            SELECT DISTINCT CONVERT(CHAR(8), [value]) AS itsnumber
+            FROM OPENJSON(@itsnumbers_json)
+          )
+          INSERT INTO dbo.team_submission
+            (itsnumber, waaz_value, submitted_name, found_in_source, source_full_name,
+             submitted_by_user_id, submitted_by_gmail, client_request_id, submitted_at,
+             is_late, late_evaluated_at)
+          OUTPUT INSERTED.submission_id INTO @inserted
+          SELECT
+            p.itsnumber,
+            @waaz_value,
+            NULL,
+            1,
+            p.full_name,
+            @submitted_by_user_id,
+            @submitted_by_gmail,
+            CONCAT('admin-bulk-', @request_id, '-', p.itsnumber),
+            @submitted_at,
+            @is_late,
+            SYSUTCDATETIME()
+          FROM requested r
+          INNER JOIN dbo.source_person_current p
+            ON p.itsnumber = r.itsnumber
+           AND p.is_current = 1
+          WHERE NOT EXISTS (
+            SELECT 1
+            FROM dbo.team_submission s WITH (UPDLOCK, HOLDLOCK)
+            WHERE s.itsnumber = p.itsnumber
+              AND s.waaz_value = @waaz_value
+          );
+
+          SELECT COUNT(*) AS submittedCount FROM @inserted;
+        `);
+
+      const submittedCount = Number(result.recordset[0]?.submittedCount ?? 0);
+      return json(200, {
+        waazValue,
+        requestedCount: itsnumbers.length,
+        submittedCount,
+        skippedCount: itsnumbers.length - submittedCount
+      });
     } catch (error) {
       return errorResponse(error);
     }

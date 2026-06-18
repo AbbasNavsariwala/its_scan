@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   BarChart3,
   Database,
@@ -37,6 +37,7 @@ const routes = {
   importGoogle: "/admin/import-google-sheet",
   sourceRecords: "/admin/source-records",
   submissions: "/admin/submissions",
+  notAttended: "/admin/not-attended",
   importBatches: "/admin/import-batches"
 };
 
@@ -49,6 +50,8 @@ const adminApi = {
   sourceRecordsExport: "/manage/source-records/export",
   submissions: "/manage/submissions",
   submissionsExport: "/manage/submissions/export",
+  notAttended: "/manage/not-attended",
+  notAttendedSubmit: "/manage/not-attended/submit",
   importBatches: "/manage/import-batches",
   importBatchesExport: "/manage/import-batches/export",
   lateCutoff: "/manage/settings/late-cutoff"
@@ -133,6 +136,7 @@ function App() {
       {session.user.role === "admin" && path === routes.importGoogle && <GoogleImport />}
       {session.user.role === "admin" && path === routes.sourceRecords && <SourceRecords />}
       {session.user.role === "admin" && path === routes.submissions && <Submissions />}
+      {session.user.role === "admin" && path === routes.notAttended && <NotAttended />}
       {session.user.role === "admin" && path === routes.importBatches && <ImportBatches />}
       {session.user.role === "admin" && path === "/admin/late-cutoff" && <LateCutoffSettings />}
     </Shell>
@@ -203,6 +207,7 @@ function Shell({
     [routes.importGoogle, "Sheet Import", FileSpreadsheet],
     [routes.sourceRecords, "Source Records", Database],
     [routes.submissions, "Submissions", History],
+    [routes.notAttended, "Not Attended", Database],
     [routes.importBatches, "Import Batches", FileSpreadsheet],
     ["/admin/late-cutoff", "Late Cutoff", Clock]
   ] as const;
@@ -501,12 +506,13 @@ function AdminDashboard() {
       ...(selectedWaaz ? { waaz: selectedWaaz } : {}),
       ...params
     });
+  const notAttendedPath = withSearchParams(routes.notAttended, selectedWaaz ? { waaz: selectedWaaz } : {});
 
   const totalNotAttended = Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0));
   const cards = [
     ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
     ["Total Attended", dashboard.cards.totalSubmissions, filteredSubmissions()],
-    ["Total Not Attended", totalNotAttended, routes.sourceRecords],
+    ["Total Not Attended", totalNotAttended, notAttendedPath],
     ["Raza Mumineen", dashboard.cards.foundCount, filteredSubmissions({ found: "true" })],
     ["Non-Raza Mumineen", dashboard.cards.notFoundCount, filteredSubmissions({ found: "false" })],
     ["Late", dashboard.cards.lateCount, filteredSubmissions({ late: "true" })],
@@ -763,6 +769,145 @@ function Submissions() {
   return <DataPage title="Submissions" path={`${adminApi.submissions}${query}`} dataKey="submissions" exportPath={`${adminApi.submissionsExport}${query}`} exportName="submissions.csv" searchable />;
 }
 
+type NotAttendedResponse = {
+  records: Record<string, unknown>[];
+  waazValue: string;
+};
+
+type BulkAttendResponse = {
+  requestedCount: number;
+  submittedCount: number;
+  skippedCount: number;
+};
+
+function NotAttended() {
+  const queryWaaz = new URL(window.location.href).searchParams.get("waaz") ?? "";
+  const initialWaaz = waazValues.includes(queryWaaz as (typeof waazValues)[number]) ? queryWaaz : "";
+  const [waazValue, setWaazValue] = useState(initialWaaz);
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<Notice>(null);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function loadNotAttended(nextWaaz = waazValue) {
+    if (!nextWaaz) {
+      setRows([]);
+      setSelected(new Set());
+      return;
+    }
+
+    setLoading(true);
+    setNotice(null);
+    try {
+      const payload = await apiFetch<NotAttendedResponse>(`${adminApi.notAttended}?waaz=${encodeURIComponent(nextWaaz)}`);
+      setRows(payload.records);
+      setSelected(new Set());
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadNotAttended(waazValue);
+  }, [waazValue]);
+
+  function changeWaaz(nextWaaz: string) {
+    setWaazValue(nextWaaz);
+    navigate(withSearchParams(routes.notAttended, nextWaaz ? { waaz: nextWaaz } : {}));
+  }
+
+  function toggleIts(itsnumber: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(itsnumber);
+      } else {
+        next.delete(itsnumber);
+      }
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelected(checked ? new Set(rows.map((row) => String(row["Mumin Id"] ?? ""))) : new Set());
+  }
+
+  async function submitSelected() {
+    if (!waazValue || selected.size === 0) {
+      return;
+    }
+
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const result = await apiFetch<BulkAttendResponse>(adminApi.notAttendedSubmit, {
+        method: "POST",
+        body: JSON.stringify({ waazValue, itsnumbers: Array.from(selected) })
+      });
+      setNotice({
+        type: "success",
+        text: `Submitted ${result.submittedCount} attended records for ${waazValue}. Skipped ${result.skippedCount} already submitted records.`
+      });
+      await loadNotAttended(waazValue);
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const allSelected = rows.length > 0 && rows.every((row) => selected.has(String(row["Mumin Id"] ?? "")));
+  const tableRows = rows.map((row) => ({
+    Select: (
+      <input
+        aria-label={`Select ${String(row["Mumin Id"] ?? "")}`}
+        checked={selected.has(String(row["Mumin Id"] ?? ""))}
+        type="checkbox"
+        onChange={(event) => toggleIts(String(row["Mumin Id"] ?? ""), event.target.checked)}
+      />
+    ),
+    ...row
+  }));
+
+  return (
+    <main className="page">
+      <div className="page-heading">
+        <div>
+          <h1>Not Attended</h1>
+          <p className="muted">Waaz day: {waazValue || "Select Waaz"}</p>
+        </div>
+        <div className="dashboard-actions">
+          <label className="dashboard-filter">
+            Waaz
+            <select value={waazValue} onChange={(event) => changeWaaz(event.target.value)}>
+              <option value="">Select Waaz</option>
+              {waazValues.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <button className="secondary" type="button" disabled={!waazValue || loading} onClick={() => loadNotAttended()}>
+            {loading ? "Loading..." : "Refresh"}
+          </button>
+        </div>
+      </div>
+      <Notice notice={notice} />
+      <div className="bulk-actions">
+        <label className="toggle-row">
+          <input type="checkbox" checked={allSelected} disabled={rows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
+          Select all visible
+        </label>
+        <button className="primary" type="button" disabled={!waazValue || selected.size === 0 || submitting} onClick={submitSelected}>
+          {submitting ? "Submitting..." : `Submit ${selected.size} as Attended`}
+        </button>
+      </div>
+      {!waazValue && <p className="muted">Select a Waaz day to view only records that have not attended that Waaz.</p>}
+      {waazValue && <Table rows={tableRows} />}
+    </main>
+  );
+}
+
 function ImportBatches() {
   return <DataPage title="Import Batches" path={adminApi.importBatches} dataKey="batches" exportPath={adminApi.importBatchesExport} exportName="import-batches.csv" />;
 }
@@ -900,6 +1045,7 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
 
 function formatCell(value: unknown) {
   if (value === null || value === undefined) return "";
+  if (isValidElement(value)) return value;
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
     return new Date(value).toLocaleString();
   }
