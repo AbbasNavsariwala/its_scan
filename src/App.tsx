@@ -78,7 +78,43 @@ function App() {
     }
   }, [path, session]);
 
-  const logout = () => {
+  useEffect(() => {
+    if (!session) {
+      return undefined;
+    }
+
+    const syncBeforeLeaving = () => {
+      if (navigator.onLine && getPendingSubmissions().length > 0) {
+        void syncPendingSubmissions();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        syncBeforeLeaving();
+      }
+    };
+
+    window.addEventListener("pagehide", syncBeforeLeaving);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", syncBeforeLeaving);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [session]);
+
+  const logout = async () => {
+    if (navigator.onLine && getPendingSubmissions().length > 0) {
+      try {
+        await syncPendingSubmissions();
+      } catch {
+        window.alert("Pending submissions could not sync. Please use Sync now before signing out.");
+        return;
+      }
+      if (getPendingSubmissions().length > 0) {
+        window.alert("Some pending submissions are still not synced. Please use Sync now before signing out.");
+        return;
+      }
+    }
     saveSession(null);
     setSession(null);
     navigate(routes.login);
