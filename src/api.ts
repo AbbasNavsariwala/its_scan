@@ -38,6 +38,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, sessi
   headers.set("Content-Type", "application/json");
   if (session?.token) {
     headers.set("Authorization", `Bearer ${session.token}`);
+    headers.set("x-its-auth", session.token);
   }
 
   const response = await fetch(`${apiBase}${path}`, {
@@ -58,6 +59,7 @@ export async function downloadCsv(path: string, fileName: string) {
   const headers = new Headers();
   if (session?.token) {
     headers.set("Authorization", `Bearer ${session.token}`);
+    headers.set("x-its-auth", session.token);
   }
 
   const response = await fetch(`${apiBase}${path}`, { headers });

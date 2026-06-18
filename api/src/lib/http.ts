@@ -50,7 +50,8 @@ export function signSession(user: AuthUser) {
 
 export function requireAuth(request: HttpRequest): AuthUser {
   const header = request.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const appHeader = request.headers.get("x-its-auth") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : appHeader;
 
   if (!token) {
     throw Object.assign(new Error("Missing authorization token."), { status: 401 });
@@ -83,6 +84,9 @@ export function requireRole(user: AuthUser, roles: Role[]) {
 export function errorResponse(error: unknown): HttpResponseInit {
   const maybe = error as { message?: string; status?: number };
   const status = maybe.status ?? 500;
+  if (status === 500) {
+    console.error("Unexpected server error", error);
+  }
   return json(status, {
     error: status === 500 ? "Unexpected server error." : maybe.message ?? "Request failed."
   });
