@@ -51,7 +51,7 @@ export function signSession(user: AuthUser) {
 export function requireAuth(request: HttpRequest): AuthUser {
   const header = request.headers.get("authorization") ?? "";
   const appHeader = request.headers.get("x-its-auth") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : appHeader;
+  const token = appHeader || (header.startsWith("Bearer ") ? header.slice(7) : "");
 
   if (!token) {
     throw Object.assign(new Error("Missing authorization token."), { status: 401 });
