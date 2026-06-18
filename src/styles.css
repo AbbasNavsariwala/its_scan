@@ -433,7 +433,21 @@ select:focus {
   margin: 16px 0;
 }
 
+.table-block {
+  display: grid;
+  gap: 10px;
+}
+
+.table-width-control {
+  max-width: 420px;
+}
+
+.table-width-control input {
+  min-height: 36px;
+}
+
 .table-wrap {
+  --table-column-width: 280px;
   width: 100%;
   overflow: auto;
   border: 1px solid var(--border);
@@ -449,7 +463,7 @@ table {
 
 th,
 td {
-  max-width: 260px;
+  max-width: var(--table-column-width);
   border-bottom: 1px solid var(--border);
   padding: 10px 12px;
   overflow: hidden;

@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import {
   BarChart3,
   Database,
@@ -787,6 +787,7 @@ function NotAttended() {
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<Notice>(null);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -832,7 +833,7 @@ function NotAttended() {
   }
 
   function toggleAll(checked: boolean) {
-    setSelected(checked ? new Set(rows.map((row) => String(row["Mumin Id"] ?? ""))) : new Set());
+    setSelected(checked ? new Set(filteredRows.map((row) => String(row["Mumin Id"] ?? ""))) : new Set());
   }
 
   async function submitSelected() {
@@ -859,8 +860,18 @@ function NotAttended() {
     }
   }
 
-  const allSelected = rows.length > 0 && rows.every((row) => selected.has(String(row["Mumin Id"] ?? "")));
-  const tableRows = rows.map((row) => ({
+  const filteredRows = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) {
+      return rows;
+    }
+
+    return rows.filter((row) =>
+      Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query))
+    );
+  }, [rows, search]);
+  const allSelected = filteredRows.length > 0 && filteredRows.every((row) => selected.has(String(row["Mumin Id"] ?? "")));
+  const tableRows = filteredRows.map((row) => ({
     Select: (
       <input
         aria-label={`Select ${String(row["Mumin Id"] ?? "")}`}
@@ -893,11 +904,18 @@ function NotAttended() {
         </div>
       </div>
       <Notice notice={notice} />
+      {waazValue && (
+        <label className="table-search">
+          Search
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Mumin Id, name, Jamaat, city" />
+        </label>
+      )}
       <div className="bulk-actions">
         <label className="toggle-row">
-          <input type="checkbox" checked={allSelected} disabled={rows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
+          <input type="checkbox" checked={allSelected} disabled={filteredRows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
           Select all visible
         </label>
+        {waazValue && <span className="muted">Showing {filteredRows.length} of {rows.length}</span>}
         <button className="primary" type="button" disabled={!waazValue || selected.size === 0 || submitting} onClick={submitSelected}>
           {submitting ? "Submitting..." : `Submit ${selected.size} as Attended`}
         </button>
@@ -1021,24 +1039,39 @@ function withSearchParams(path: string, params: Record<string, string>) {
 
 function Table({ rows }: { rows: Record<string, unknown>[] }) {
   const columns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
+  const [columnWidth, setColumnWidth] = useState(280);
   if (rows.length === 0) {
     return <p className="muted">No rows yet.</p>;
   }
 
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={String(row.id ?? row.submission_id ?? row.itsnumber ?? index)}>
-              {columns.map((column) => <td key={column}>{formatCell(row[column])}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="table-block">
+      <label className="table-width-control">
+        Column width
+        <input
+          aria-label="Table column width"
+          type="range"
+          min="180"
+          max="640"
+          step="20"
+          value={columnWidth}
+          onChange={(event) => setColumnWidth(Number(event.target.value))}
+        />
+      </label>
+      <div className="table-wrap" style={{ "--table-column-width": `${columnWidth}px` } as CSSProperties}>
+        <table>
+          <thead>
+            <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr key={String(row.id ?? row.submission_id ?? row.itsnumber ?? index)}>
+                {columns.map((column) => <td key={column}>{formatCell(row[column])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

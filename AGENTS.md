@@ -12,6 +12,9 @@ Azure SQL is the source of truth. Excel and Google Sheets may only be import sou
 ## Build Rules For Codex
 - Work in small, reviewable edits. Prefer a sequence of focused changes over one large rewrite.
 - Build MVP behavior first, then add secondary features.
+- Treat every change as performance-sensitive. Prefer indexed queries, small payloads, bounded result sets, and targeted refreshes over loading entire tables.
+- Design for weak or near-zero network. Use browser cache, local staging queues, optimistic UI, retry/sync flows, and stale-while-refresh patterns where they protect Team or Admin workflows.
+- Dashboard and record-loading interactions should feel near-instant. Use cached data immediately and keep refreshes fast enough that normal Dashboard work targets milliseconds, not multi-second waits.
 - Do not add features outside this file unless explicitly requested.
 - Use only free Azure tiers or free monthly grants. If Azure asks for a paid SKU, paid upgrade, Marketplace purchase, or non-free component, stop and ask before proceeding.
 - Do not suggest workarounds for Azure for Students eligibility or credit card requirements.
