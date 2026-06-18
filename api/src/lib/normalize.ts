@@ -36,6 +36,30 @@ function normalizeItsNumber(value: unknown) {
   return withoutSeparators;
 }
 
+function normalizeAge(value: unknown) {
+  const raw = String(value ?? "")
+    .replaceAll(/\u00a0/g, " ")
+    .trim();
+
+  if (!raw) {
+    return null;
+  }
+
+  const withoutCommas = raw.replaceAll(",", "");
+  const direct = Number(withoutCommas);
+  if (Number.isFinite(direct)) {
+    return Math.trunc(direct);
+  }
+
+  const match = withoutCommas.match(/\d+(\.\d+)?/);
+  if (!match) {
+    return null;
+  }
+
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
+}
+
 export function normalizePerson(record: Record<string, string>): PersonInput {
   const extra: Record<string, string> = {};
   for (const [key, value] of Object.entries(record)) {
@@ -47,8 +71,7 @@ export function normalizePerson(record: Record<string, string>): PersonInput {
     }
   }
 
-  const ageText = blankToNull(record.age);
-  const age = ageText === null ? null : Number(ageText);
+  const age = normalizeAge(record.age);
 
   return {
     itsnumber: normalizeItsNumber(record.itsnumber),

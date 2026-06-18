@@ -58,6 +58,27 @@ const sourceRecordSelect = `
   updated_at
 `;
 
+const submissionSourceDetailSelect = `
+  p.full_name AS source_current_name,
+  p.age AS source_age,
+  p.gender AS source_gender,
+  JSON_VALUE(p.extra_json, '$.hof_id') AS source_hof_id,
+  JSON_VALUE(p.extra_json, '$.jamaat') AS source_jamaat,
+  JSON_VALUE(p.extra_json, '$.idara') AS source_idara,
+  JSON_VALUE(p.extra_json, '$.category') AS source_category,
+  JSON_VALUE(p.extra_json, '$.prefix') AS source_prefix,
+  JSON_VALUE(p.extra_json, '$.title') AS source_title,
+  JSON_VALUE(p.extra_json, '$.venue_waaz') AS source_venue_waaz,
+  p.city AS source_city,
+  JSON_VALUE(p.extra_json, '$.local_mehman') AS source_local_mehman,
+  JSON_VALUE(p.extra_json, '$.arr_place_date') AS source_arr_place_date,
+  JSON_VALUE(p.extra_json, '$.flight_code') AS source_flight_code,
+  JSON_VALUE(p.extra_json, '$.whatsapp_link_clicked') AS source_whatsapp_link_clicked,
+  JSON_VALUE(p.extra_json, '$.daily_trans') AS source_daily_trans,
+  JSON_VALUE(p.extra_json, '$.acc_arranged_at') AS source_acc_arranged_at,
+  JSON_VALUE(p.extra_json, '$.acc_zone') AS source_acc_zone
+`;
+
 app.http("admin-dashboard", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -245,6 +266,11 @@ app.http("admin-submissions", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.hof_id') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.jamaat') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.idara') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.category') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
@@ -254,7 +280,7 @@ app.http("admin-submissions", {
       }
       const where = whereParts.join(" AND ");
       const result = await sqlRequest.query(`
-        SELECT TOP 500 s.*, p.full_name AS source_current_name, p.age, p.gender, p.city, p.state, p.country
+        SELECT TOP 500 s.*, ${submissionSourceDetailSelect}
         FROM dbo.team_submission s
         LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
         WHERE ${where}
@@ -299,6 +325,11 @@ app.http("admin-submissions-export", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.hof_id') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.jamaat') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.idara') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.category') LIKE @q OR
+          JSON_VALUE(p.extra_json, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
@@ -308,7 +339,7 @@ app.http("admin-submissions-export", {
       }
       const where = whereParts.join(" AND ");
       const result = await sqlRequest.query(`
-        SELECT s.*, p.full_name AS source_current_name, p.age, p.gender, p.city, p.state, p.country
+        SELECT s.*, ${submissionSourceDetailSelect}
         FROM dbo.team_submission s
         LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
         WHERE ${where}

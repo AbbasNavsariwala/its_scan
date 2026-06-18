@@ -206,6 +206,10 @@ h2 {
   margin-bottom: 16px;
 }
 
+.dashboard-filter {
+  width: min(260px, 100%);
+}
+
 .form-stack {
   display: grid;
   gap: 16px;

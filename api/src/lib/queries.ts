@@ -37,8 +37,12 @@ export function applySubmissionFilters(request: sql.Request, filters: Filters) {
     where.push("s.waaz_value = @waaz");
   }
   if (filters.gender) {
-    request.input("gender", sql.NVarChar(50), filters.gender);
-    where.push("p.gender = @gender");
+    if (filters.gender === "Unknown") {
+      where.push("(p.gender IS NULL OR p.gender = '')");
+    } else {
+      request.input("gender", sql.NVarChar(50), filters.gender);
+      where.push("p.gender = @gender");
+    }
   }
   if (filters.city) {
     request.input("city", sql.NVarChar(100), filters.city);
@@ -108,6 +112,9 @@ export async function getDashboard(filters: Filters) {
   const pool = await getPool();
   const request = pool.request();
   const where = applySubmissionFilters(request, filters);
+  const waazChartFilters = { ...filters, waaz: null };
+  const waazChartRequest = pool.request();
+  const waazChartWhere = applySubmissionFilters(waazChartRequest, waazChartFilters);
   const result = await request.query(`
     SELECT
       (SELECT COUNT(*) FROM dbo.source_person_current WHERE is_current = 1) AS totalSourceRecords,
@@ -128,25 +135,11 @@ export async function getDashboard(filters: Filters) {
     WHERE ${where}
     ORDER BY s.submitted_at DESC;
 
-    SELECT s.waaz_value AS label, COUNT(*) AS value
+    SELECT COALESCE(NULLIF(p.gender, ''), 'Unknown') AS label, COUNT(*) AS value
     FROM dbo.team_submission s
     LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
     WHERE ${where}
-    GROUP BY s.waaz_value
-    ORDER BY s.waaz_value;
-
-    SELECT COALESCE(p.gender, 'Unknown') AS label, COUNT(*) AS value
-    FROM dbo.team_submission s
-    LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
-    WHERE ${where}
-    GROUP BY COALESCE(p.gender, 'Unknown');
-
-    SELECT COALESCE(p.city, 'Unknown') AS label, COUNT(*) AS value
-    FROM dbo.team_submission s
-    LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
-    WHERE ${where}
-    GROUP BY COALESCE(p.city, 'Unknown')
-    ORDER BY value DESC;
+    GROUP BY COALESCE(NULLIF(p.gender, ''), 'Unknown');
 
     SELECT CASE
         WHEN p.age IS NULL THEN 'Unknown'
@@ -174,15 +167,42 @@ export async function getDashboard(filters: Filters) {
       END;
   `);
 
+  const waazChart = await waazChartRequest.query(`
+    WITH waaz_values AS (
+      SELECT *
+      FROM (VALUES
+        ('2-Waaz', 2),
+        ('3-Waaz', 3),
+        ('4-Waaz', 4),
+        ('5-Waaz', 5),
+        ('6-Waaz', 6),
+        ('7-Waaz', 7),
+        ('8-Waaz', 8),
+        ('9-Waaz', 9),
+        ('10-Waaz', 10)
+      ) AS waaz(label, sort_order)
+    ),
+    counts AS (
+      SELECT s.waaz_value AS label, COUNT(*) AS value
+      FROM dbo.team_submission s
+      LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
+      WHERE ${waazChartWhere}
+      GROUP BY s.waaz_value
+    )
+    SELECT waaz_values.label, COALESCE(counts.value, 0) AS value
+    FROM waaz_values
+    LEFT JOIN counts ON counts.label = waaz_values.label
+    ORDER BY waaz_values.sort_order;
+  `);
+
   const recordsets = result.recordsets as unknown as Array<Record<string, unknown>[]>;
 
   return {
     cards: recordsets[0][0],
     latestImport: recordsets[1][0] ?? null,
     recentSubmissions: recordsets[2],
-    waazBreakdown: recordsets[3],
-    genderBreakdown: recordsets[4],
-    locationBreakdown: recordsets[5],
-    ageBandBreakdown: recordsets[6]
+    waazBreakdown: waazChart.recordset,
+    genderBreakdown: recordsets[3],
+    ageBandBreakdown: recordsets[4]
   };
 }

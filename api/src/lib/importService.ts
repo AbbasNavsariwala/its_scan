@@ -69,6 +69,14 @@ export async function importCsvText(params: {
 
   for (const [index, record] of records.entries()) {
     const person = normalizePerson(record);
+    if (record.age && person.age === null) {
+      console.warn("Import row age normalized to null", {
+        row: index + 2,
+        rawAge: record.age,
+        rawAgeType: typeof record.age,
+        columns: Object.keys(record)
+      });
+    }
     const errors = validatePerson(person);
     if (errors.length > 0) {
       const debugDetails = {

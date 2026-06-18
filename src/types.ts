@@ -31,7 +31,6 @@ export type Dashboard = {
   recentSubmissions: Record<string, unknown>[];
   waazBreakdown: ChartPoint[];
   genderBreakdown: ChartPoint[];
-  locationBreakdown: ChartPoint[];
   ageBandBreakdown: ChartPoint[];
 };
 

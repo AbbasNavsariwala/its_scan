@@ -409,29 +409,46 @@ function TeamSubmit() {
 function AdminDashboard() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [selectedWaaz, setSelectedWaaz] = useState("");
+  const dashboardPath = selectedWaaz ? `${adminApi.dashboard}?waaz=${encodeURIComponent(selectedWaaz)}` : adminApi.dashboard;
 
   useEffect(() => {
-    apiFetch<Dashboard>(adminApi.dashboard)
+    apiFetch<Dashboard>(dashboardPath)
       .then(setDashboard)
       .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
-  }, []);
+  }, [dashboardPath]);
 
   if (!dashboard) {
     return <main className="page"><Notice notice={notice} /><p>Loading dashboard...</p></main>;
   }
 
+  const filteredSubmissions = (params: Record<string, string> = {}) =>
+    withSearchParams(routes.submissions, {
+      ...(selectedWaaz ? { waaz: selectedWaaz } : {}),
+      ...params
+    });
+
   const cards = [
     ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
-    ["Total submissions", dashboard.cards.totalSubmissions, routes.submissions],
-    ["Raza Mumineen", dashboard.cards.foundCount, `${routes.submissions}?found=true`],
-    ["Non-Raza Mumineen", dashboard.cards.notFoundCount, `${routes.submissions}?found=false`],
-    ["Late", dashboard.cards.lateCount, `${routes.submissions}?late=true`],
-    ["On time", dashboard.cards.onTimeCount, `${routes.submissions}?late=false`]
+    ["Total submissions", dashboard.cards.totalSubmissions, filteredSubmissions()],
+    ["Raza Mumineen", dashboard.cards.foundCount, filteredSubmissions({ found: "true" })],
+    ["Non-Raza Mumineen", dashboard.cards.notFoundCount, filteredSubmissions({ found: "false" })],
+    ["Late", dashboard.cards.lateCount, filteredSubmissions({ late: "true" })],
+    ["On time", dashboard.cards.onTimeCount, filteredSubmissions({ late: "false" })]
   ] as const;
 
   return (
     <main className="page">
-      <h1>Admin Dashboard</h1>
+      <div className="page-heading">
+        <h1>Admin Dashboard</h1>
+        <label className="dashboard-filter">
+          Waaz
+          <select value={selectedWaaz} onChange={(event) => setSelectedWaaz(event.target.value)}>
+            <option value="">All Waaz</option>
+            {waazValues.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+      </div>
       <div className="metric-grid">
         {cards.map(([label, value, href]) => (
           <button className="metric" key={label} onClick={() => navigate(href)}>
@@ -442,9 +459,8 @@ function AdminDashboard() {
       </div>
       <div className="dashboard-grid">
         <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />
-        <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" />
-        <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" />
-        <Chart title="City" points={dashboard.locationBreakdown} param="city" />
+        <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
+        <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
       </div>
       <section className="table-section">
         <h2>Recent submissions</h2>
@@ -454,7 +470,17 @@ function AdminDashboard() {
   );
 }
 
-function Chart({ title, points, param }: { title: string; points: { label: string; value: number }[]; param?: string }) {
+function Chart({
+  title,
+  points,
+  param,
+  baseParams = {}
+}: {
+  title: string;
+  points: { label: string; value: number }[];
+  param?: string;
+  baseParams?: Record<string, string>;
+}) {
   const max = Math.max(...points.map((point) => Number(point.value)), 1);
   return (
     <section className="chart-panel">
@@ -464,7 +490,7 @@ function Chart({ title, points, param }: { title: string; points: { label: strin
         <button
           className="bar-row"
           key={point.label}
-          onClick={() => param && navigate(`${routes.submissions}?${param}=${encodeURIComponent(point.label)}`)}
+          onClick={() => param && navigate(withSearchParams(routes.submissions, { ...baseParams, [param]: point.label }))}
         >
           <span>{point.label}</span>
           <div><i style={{ width: `${(Number(point.value) / max) * 100}%` }} /></div>
@@ -722,6 +748,23 @@ function withSearchParam(path: string, search: string) {
 
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}q=${encodeURIComponent(trimmed)}`;
+}
+
+function withSearchParams(path: string, params: Record<string, string>) {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) {
+      searchParams.set(key, value);
+    }
+  }
+
+  const query = searchParams.toString();
+  if (!query) {
+    return path;
+  }
+
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}${query}`;
 }
 
 function Table({ rows }: { rows: Record<string, unknown>[] }) {
