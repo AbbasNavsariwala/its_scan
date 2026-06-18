@@ -458,7 +458,7 @@ function AdminDashboard() {
         ))}
       </div>
       <div className="dashboard-grid">
-        <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />
+        {!selectedWaaz && <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />}
         <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
         <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
       </div>
