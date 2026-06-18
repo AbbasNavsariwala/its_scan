@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "dist/src/functions/*.js",
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "build": "tsc",
     "watch": "tsc -w",
