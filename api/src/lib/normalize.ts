@@ -60,6 +60,31 @@ function normalizeAge(value: unknown) {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
 }
 
+function getAgeValue(record: Record<string, string>) {
+  const direct = blankToNull(record.age);
+  if (direct !== null) {
+    return direct;
+  }
+
+  for (const [key, value] of Object.entries(record)) {
+    const compactKey = key.toLowerCase().replaceAll(/[^a-z0-9]+/g, "_");
+    const compactValue = blankToNull(value);
+    if (compactValue !== null && compactKey.includes("age")) {
+      return compactValue;
+    }
+  }
+
+  const blankHeaderValue = blankToNull(record[""]);
+  if (blankHeaderValue !== null) {
+    const possibleAge = normalizeAge(blankHeaderValue);
+    if (possibleAge !== null && possibleAge >= 0 && possibleAge <= 130) {
+      return blankHeaderValue;
+    }
+  }
+
+  return null;
+}
+
 export function normalizePerson(record: Record<string, string>): PersonInput {
   const extra: Record<string, string> = {};
   for (const [key, value] of Object.entries(record)) {
@@ -71,7 +96,7 @@ export function normalizePerson(record: Record<string, string>): PersonInput {
     }
   }
 
-  const age = normalizeAge(record.age);
+  const age = normalizeAge(getAgeValue(record));
 
   return {
     itsnumber: normalizeItsNumber(record.itsnumber),

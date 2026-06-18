@@ -35,6 +35,25 @@ function normalizeHeader(header: string) {
   return headerAliases[compact] ?? headerAliases[noSeparator] ?? compact;
 }
 
+function normalizeHeaders(headersRaw: string[]) {
+  const headers = headersRaw.map(normalizeHeader);
+  if (!headers.includes("itsnumber") && headers[0] === "") {
+    headers[0] = "itsnumber";
+  }
+
+  for (let index = 0; index < headers.length; index += 1) {
+    if (
+      headers[index] === "" &&
+      headers[index - 1] === "gender" &&
+      headers[index + 1] === "jamaat"
+    ) {
+      headers[index] = "age";
+    }
+  }
+
+  return headers;
+}
+
 export function parseCsv(text: string): Record<string, string>[] {
   const rows: string[][] = [];
   let field = "";
@@ -80,10 +99,7 @@ export function parseCsv(text: string): Record<string, string>[] {
     return [];
   }
 
-  const headers = headersRaw.map(normalizeHeader);
-  if (!headers.includes("itsnumber") && headers[0] === "") {
-    headers[0] = "itsnumber";
-  }
+  const headers = normalizeHeaders(headersRaw);
   return dataRows.map((cells) => {
     const record: Record<string, string> = {};
     headers.forEach((header, index) => {

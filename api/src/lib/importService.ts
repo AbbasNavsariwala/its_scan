@@ -15,6 +15,20 @@ const personColumns = [
   "extra_json"
 ] as const;
 
+function findRawAge(record: Record<string, string>) {
+  if (record.age) {
+    return { key: "age", value: record.age };
+  }
+
+  for (const [key, value] of Object.entries(record)) {
+    if (key.toLowerCase().includes("age") && String(value ?? "").trim()) {
+      return { key, value };
+    }
+  }
+
+  return null;
+}
+
 function addPersonInputs(request: sql.Request, person: PersonInput, rowHash: Buffer) {
   request.input("itsnumber", sql.Char(8), person.itsnumber);
   request.input("full_name", sql.NVarChar(255), person.full_name);
@@ -69,11 +83,13 @@ export async function importCsvText(params: {
 
   for (const [index, record] of records.entries()) {
     const person = normalizePerson(record);
-    if (record.age && person.age === null) {
+    const rawAge = findRawAge(record);
+    if (rawAge && person.age === null) {
       console.warn("Import row age normalized to null", {
         row: index + 2,
-        rawAge: record.age,
-        rawAgeType: typeof record.age,
+        rawAgeKey: rawAge.key,
+        rawAge: rawAge.value,
+        rawAgeType: typeof rawAge.value,
         columns: Object.keys(record)
       });
     }
