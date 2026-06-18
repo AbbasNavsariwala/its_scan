@@ -1,4 +1,4 @@
-import { isValidElement, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { isValidElement, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   BarChart3,
   Database,
@@ -861,14 +861,7 @@ function NotAttended() {
   }
 
   const filteredRows = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) {
-      return rows;
-    }
-
-    return rows.filter((row) =>
-      Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query))
-    );
+    return filterRows(rows, search);
   }, [rows, search]);
   const allSelected = filteredRows.length > 0 && filteredRows.every((row) => selected.has(String(row["Mumin Id"] ?? "")));
   const tableRows = filteredRows.map((row) => ({
@@ -947,6 +940,17 @@ function saveDataPageCache(path: string, dataKey: string, rows: Record<string, u
   localStorage.setItem(`${dataPageCachePrefix}${dataKey}:${path}`, JSON.stringify(rows));
 }
 
+function filterRows(rows: Record<string, unknown>[], search: string) {
+  const query = search.trim().toLowerCase();
+  if (!query) {
+    return rows;
+  }
+
+  return rows.filter((row) =>
+    Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(query))
+  );
+}
+
 function DataPage({
   title,
   path,
@@ -967,6 +971,7 @@ function DataPage({
   const [search, setSearch] = useState("");
   const queryPath = useMemo(() => withSearchParam(path, search), [path, search]);
   const exportQueryPath = useMemo(() => exportPath ? withSearchParam(exportPath, search) : undefined, [exportPath, search]);
+  const filteredRows = useMemo(() => filterRows(rows, search), [rows, search]);
 
   useEffect(() => {
     const cached = loadDataPageCache(queryPath, dataKey);
@@ -1004,8 +1009,9 @@ function DataPage({
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search any table value" />
         </label>
       )}
+      {searchable && search.trim() && <p className="muted">Showing {filteredRows.length} of {rows.length}</p>}
       <Notice notice={notice} />
-      <Table rows={rows} />
+      <Table rows={searchable ? filteredRows : rows} />
     </main>
   );
 }
@@ -1039,34 +1045,70 @@ function withSearchParams(path: string, params: Record<string, string>) {
 
 function Table({ rows }: { rows: Record<string, unknown>[] }) {
   const columns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
-  const [columnWidth, setColumnWidth] = useState(280);
+  const defaultColumnWidth = 220;
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  const [resize, setResize] = useState<{ column: string; startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    if (!resize) {
+      return undefined;
+    }
+
+    const onPointerMove = (event: PointerEvent) => {
+      const nextWidth = Math.min(760, Math.max(120, resize.startWidth + event.clientX - resize.startX));
+      setColumnWidths((current) => ({ ...current, [resize.column]: nextWidth }));
+    };
+    const onPointerUp = () => setResize(null);
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [resize]);
+
   if (rows.length === 0) {
     return <p className="muted">No rows yet.</p>;
   }
 
+  function columnStyle(column: string): CSSProperties {
+    const width = columnWidths[column] ?? defaultColumnWidth;
+    return { width, minWidth: width, maxWidth: width };
+  }
+
+  function startColumnResize(column: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setResize({
+      column,
+      startX: event.clientX,
+      startWidth: columnWidths[column] ?? defaultColumnWidth
+    });
+  }
+
   return (
     <div className="table-block">
-      <label className="table-width-control">
-        Column width
-        <input
-          aria-label="Table column width"
-          type="range"
-          min="180"
-          max="640"
-          step="20"
-          value={columnWidth}
-          onChange={(event) => setColumnWidth(Number(event.target.value))}
-        />
-      </label>
-      <div className="table-wrap" style={{ "--table-column-width": `${columnWidth}px` } as CSSProperties}>
+      <div className="table-wrap">
         <table>
           <thead>
-            <tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} style={columnStyle(column)}>
+                  <span>{column}</span>
+                  <button
+                    aria-label={`Resize ${column}`}
+                    className="column-resize-handle"
+                    type="button"
+                    onPointerDown={(event) => startColumnResize(column, event)}
+                  />
+                </th>
+              ))}
+            </tr>
           </thead>
           <tbody>
             {rows.map((row, index) => (
               <tr key={String(row.id ?? row.submission_id ?? row.itsnumber ?? index)}>
-                {columns.map((column) => <td key={column}>{formatCell(row[column])}</td>)}
+                {columns.map((column) => <td key={column} style={columnStyle(column)}>{formatCell(row[column])}</td>)}
               </tr>
             ))}
           </tbody>

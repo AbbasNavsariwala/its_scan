@@ -435,19 +435,10 @@ select:focus {
 
 .table-block {
   display: grid;
-  gap: 10px;
-}
-
-.table-width-control {
-  max-width: 420px;
-}
-
-.table-width-control input {
-  min-height: 36px;
+  gap: 0;
 }
 
 .table-wrap {
-  --table-column-width: 280px;
   width: 100%;
   overflow: auto;
   border: 1px solid var(--border);
@@ -463,7 +454,6 @@ table {
 
 th,
 td {
-  max-width: var(--table-column-width);
   border-bottom: 1px solid var(--border);
   padding: 10px 12px;
   overflow: hidden;
@@ -473,9 +463,38 @@ td {
 }
 
 th {
+  position: relative;
   color: #425a4a;
   background: var(--surface-soft);
   font-size: 13px;
+}
+
+th span {
+  display: block;
+  padding-right: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  z-index: 2;
+  width: 10px;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  cursor: col-resize;
+  background: transparent;
+}
+
+.column-resize-handle:hover,
+.column-resize-handle:focus {
+  background: var(--focus);
+  outline: none;
 }
 
 .file-drop {
