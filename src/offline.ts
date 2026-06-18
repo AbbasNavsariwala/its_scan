@@ -1,4 +1,4 @@
-import { apiFetch } from "./api";
+import { ApiError, apiFetch } from "./api";
 
 export type DirectoryRecord = {
   itsnumber: string;
@@ -96,7 +96,7 @@ export async function syncPendingSubmissions() {
       synced += 1;
     } catch (error) {
       const message = (error as Error).message.toLowerCase();
-      if (message.includes("duplicate") || message.includes("unique")) {
+      if ((error instanceof ApiError && error.status === 409) || message.includes("duplicate") || message.includes("unique")) {
         synced += 1;
       } else {
         remaining.push(submission);

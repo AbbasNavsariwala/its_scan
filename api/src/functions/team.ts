@@ -105,6 +105,25 @@ app.http("team-submit", {
         }
       }
 
+      const duplicate = await pool
+        .request()
+        .input("itsnumber", sql.Char(8), itsnumber)
+        .input("waaz_value", sql.NVarChar(20), waazValue)
+        .query(`
+          SELECT TOP 1 submission_id, itsnumber, waaz_value, submitted_by_gmail, submitted_at
+          FROM dbo.team_submission
+          WHERE itsnumber = @itsnumber
+            AND waaz_value = @waaz_value
+          ORDER BY submitted_at ASC
+        `);
+
+      if (duplicate.recordset[0]) {
+        return json(409, {
+          error: `This ITS number was already submitted for ${waazValue}.`,
+          duplicate: duplicate.recordset[0]
+        });
+      }
+
       const source = await pool
         .request()
         .input("itsnumber", sql.Char(8), itsnumber)
