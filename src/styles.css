@@ -210,6 +210,12 @@ h2 {
   width: min(260px, 100%);
 }
 
+.dashboard-actions {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+}
+
 .form-stack {
   display: grid;
   gap: 16px;
@@ -567,6 +573,16 @@ th {
   .topbar {
     min-height: 58px;
     padding: 0 16px;
+  }
+
+  .dashboard-actions {
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dashboard-filter {
+    width: 100%;
   }
 
   .form-stack {

@@ -442,16 +442,54 @@ function TeamSubmit() {
   );
 }
 
+const dashboardCachePrefix = "its-scan-dashboard:";
+
+function loadDashboardCache(path: string): Dashboard | null {
+  const raw = localStorage.getItem(`${dashboardCachePrefix}${path}`);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as Dashboard;
+  } catch {
+    localStorage.removeItem(`${dashboardCachePrefix}${path}`);
+    return null;
+  }
+}
+
+function saveDashboardCache(path: string, dashboard: Dashboard) {
+  localStorage.setItem(`${dashboardCachePrefix}${path}`, JSON.stringify(dashboard));
+}
+
 function AdminDashboard() {
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(() => loadDashboardCache(adminApi.dashboard));
   const [notice, setNotice] = useState<Notice>(null);
   const [selectedWaaz, setSelectedWaaz] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const dashboardPath = selectedWaaz ? `${adminApi.dashboard}?waaz=${encodeURIComponent(selectedWaaz)}` : adminApi.dashboard;
 
+  async function refreshDashboard(path = dashboardPath, showLoading = true) {
+    if (showLoading) {
+      setRefreshing(true);
+    }
+    setNotice(null);
+    try {
+      const fresh = await apiFetch<Dashboard>(path);
+      saveDashboardCache(path, fresh);
+      setDashboard(fresh);
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      if (showLoading) {
+        setRefreshing(false);
+      }
+    }
+  }
+
   useEffect(() => {
-    apiFetch<Dashboard>(dashboardPath)
-      .then(setDashboard)
-      .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
+    const cached = loadDashboardCache(dashboardPath);
+    if (cached) {
+      setDashboard(cached);
+    }
+    void refreshDashboard(dashboardPath, false);
   }, [dashboardPath]);
 
   if (!dashboard) {
@@ -477,13 +515,18 @@ function AdminDashboard() {
     <main className="page">
       <div className="page-heading">
         <h1>Admin Dashboard</h1>
-        <label className="dashboard-filter">
-          Waaz
-          <select value={selectedWaaz} onChange={(event) => setSelectedWaaz(event.target.value)}>
-            <option value="">All Waaz</option>
-            {waazValues.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
+        <div className="dashboard-actions">
+          <label className="dashboard-filter">
+            Waaz
+            <select value={selectedWaaz} onChange={(event) => setSelectedWaaz(event.target.value)}>
+              <option value="">All Waaz</option>
+              {waazValues.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          <button className="secondary" type="button" disabled={refreshing} onClick={() => refreshDashboard()}>
+            {refreshing ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
       </div>
       <div className="metric-grid">
         {cards.map(([label, value, href]) => (
