@@ -94,6 +94,10 @@ export function parseCsv(text: string): Record<string, string>[] {
   row.push(field);
   rows.push(row);
 
+  return recordsFromRows(rows);
+}
+
+export function recordsFromRows(rows: string[][]): Record<string, string>[] {
   const [headersRaw, ...dataRows] = rows.filter((candidate) => candidate.some((cell) => cell.trim()));
   if (!headersRaw) {
     return [];

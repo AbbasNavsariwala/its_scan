@@ -2,7 +2,7 @@ import { app, type HttpRequest } from "@azure/functions";
 import bcrypt from "bcryptjs";
 import { getPool, sql } from "../lib/db.js";
 import { csvResponse, errorResponse, json, requireAuth, requireRole } from "../lib/http.js";
-import { fetchPublicGoogleSheetCsv, importCsvText } from "../lib/importService.js";
+import { importCsvText, importPublicGoogleSheetXlsx } from "../lib/importService.js";
 import {
   getLateCutoffSetting,
   recalculateLateSubmissions,
@@ -501,14 +501,11 @@ app.http("admin-import-google-sheet", {
       if (!googleSheetId || !tabName) {
         return json(400, { error: "Google Sheet ID and tab name are required." });
       }
-      const csvText = await fetchPublicGoogleSheetCsv(googleSheetId, tabName, headerRow);
-      const summary = await importCsvText({
-        csvText,
-        fileName: null,
-        sourceType: "google_sheet",
-        startedByGmail: user.gmailId,
+      const summary = await importPublicGoogleSheetXlsx({
         googleSheetId,
-        googleSheetTab: tabName
+        tabName,
+        headerRow,
+        startedByGmail: user.gmailId,
       });
       return json(200, { summary });
     } catch (error) {

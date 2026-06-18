@@ -1,5 +1,6 @@
 import { getPool, sql } from "./db.js";
-import { parseCsv } from "./csv.js";
+import * as XLSX from "xlsx";
+import { parseCsv, recordsFromRows } from "./csv.js";
 import { normalizePerson, personHash, validatePerson } from "./normalize.js";
 import type { ImportSummary, PersonInput } from "./types.js";
 
@@ -53,6 +54,18 @@ export async function importCsvText(params: {
   googleSheetTab?: string | null;
 }): Promise<ImportSummary> {
   const records = parseCsv(params.csvText);
+  return importRecords({ ...params, records });
+}
+
+async function importRecords(params: {
+  records: Record<string, string>[];
+  fileName: string | null;
+  sourceType: "csv" | "google_sheet";
+  startedByGmail: string;
+  googleSheetId?: string | null;
+  googleSheetTab?: string | null;
+}): Promise<ImportSummary> {
+  const records = params.records;
   const pool = await getPool();
   const batch = await pool
     .request()
@@ -236,4 +249,62 @@ export async function fetchPublicGoogleSheetCsv(sheetId: string, tabName: string
     throw new Error("Could not read Google Sheet. Make sure it is shared for reading or use CSV import.");
   }
   return response.text();
+}
+
+export async function importPublicGoogleSheetXlsx(params: {
+  googleSheetId: string;
+  tabName: string;
+  headerRow: number;
+  startedByGmail: string;
+}) {
+  const records = await fetchPublicGoogleSheetXlsxRecords(params.googleSheetId, params.tabName, params.headerRow);
+  return importRecords({
+    records,
+    fileName: null,
+    sourceType: "google_sheet",
+    startedByGmail: params.startedByGmail,
+    googleSheetId: params.googleSheetId,
+    googleSheetTab: params.tabName
+  });
+}
+
+async function fetchPublicGoogleSheetXlsxRecords(sheetId: string, tabName: string, headerRow: number) {
+  const url = new URL(`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/export`);
+  url.searchParams.set("format", "xlsx");
+
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("Could not read Google Sheet as XLSX. Make sure it is shared for reading or use CSV import.");
+  }
+
+  const workbook = XLSX.read(Buffer.from(await response.arrayBuffer()), {
+    cellDates: false,
+    type: "buffer"
+  });
+  const worksheetName = findWorksheetName(workbook.SheetNames, tabName);
+  const worksheet = workbook.Sheets[worksheetName];
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    blankrows: false,
+    defval: "",
+    header: 1,
+    raw: false
+  });
+  const headerIndex = Math.max(headerRow - 1, 0);
+  const selectedRows = rows.slice(headerIndex).map((row) => row.map((cell) => String(cell ?? "")));
+  return recordsFromRows(selectedRows);
+}
+
+function findWorksheetName(sheetNames: string[], tabName: string) {
+  const exact = sheetNames.find((name) => name === tabName);
+  if (exact) {
+    return exact;
+  }
+
+  const normalizedTabName = tabName.trim().toLowerCase();
+  const caseInsensitive = sheetNames.find((name) => name.trim().toLowerCase() === normalizedTabName);
+  if (caseInsensitive) {
+    return caseInsensitive;
+  }
+
+  throw new Error(`Google Sheet tab "${tabName}" was not found. Available tabs: ${sheetNames.join(", ")}`);
 }
