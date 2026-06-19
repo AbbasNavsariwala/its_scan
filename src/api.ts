@@ -33,6 +33,15 @@ export function saveSession(session: Session | null) {
   }
 }
 
+function clearExpiredSession(status: number, message: string) {
+  if (status !== 401 || !message.toLowerCase().includes("authorization token")) {
+    return;
+  }
+
+  saveSession(null);
+  window.dispatchEvent(new CustomEvent("its-session-expired"));
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}, session = loadSession()): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "application/json");
@@ -48,6 +57,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, sessi
 
   if (!response.ok) {
     const payload = await response.json().catch(() => ({ error: response.statusText }));
+    clearExpiredSession(response.status, payload.error ?? response.statusText);
     throw new ApiError(payload.error ?? "Request failed.", response.status);
   }
 

@@ -44,7 +44,7 @@ export function signSession(user: AuthUser) {
       role: user.role
     },
     getJwtSecret(),
-    { expiresIn: "12h" }
+    { expiresIn: "14d" }
   );
 }
 

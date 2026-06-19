@@ -73,6 +73,15 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const onExpired = () => {
+      setSession(null);
+      navigate(routes.login);
+    };
+    window.addEventListener("its-session-expired", onExpired);
+    return () => window.removeEventListener("its-session-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
     if (!session && path !== routes.login) {
       navigate(routes.login);
     }
