@@ -33,6 +33,7 @@ export type Dashboard = {
   waazBreakdown: ChartPoint[];
   genderBreakdown: ChartPoint[];
   ageBandBreakdown: ChartPoint[];
+  jamaatBreakdown: ChartPoint[];
 };
 
 export const waazValues = [

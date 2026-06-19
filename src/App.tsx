@@ -568,8 +568,11 @@ function AdminDashboard() {
   const notAttendedPath = withSearchParams(routes.notAttended, selectedWaaz ? { waaz: selectedWaaz } : {});
 
   const totalNotAttended = Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0));
-  const cards = [
-    ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords],
+  const allWaazCards = [
+    ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords]
+  ] as const;
+  const selectedWaazCards = [
+    ...allWaazCards,
     ["Total Attended", dashboard.cards.totalSubmissions, filteredSubmissions()],
     ["Total Not Attended", totalNotAttended, notAttendedPath],
     ["Raza Mumineen", dashboard.cards.foundCount, filteredSubmissions({ found: "true" })],
@@ -577,6 +580,7 @@ function AdminDashboard() {
     ["Late", dashboard.cards.lateCount, filteredSubmissions({ late: "true" })],
     ["On time", dashboard.cards.onTimeCount, filteredSubmissions({ late: "false" })]
   ] as const;
+  const cards = selectedWaaz ? selectedWaazCards : allWaazCards;
 
   return (
     <main className="page">
@@ -608,6 +612,7 @@ function AdminDashboard() {
       </div>
       <div className="dashboard-grid">
         {!selectedWaaz && <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />}
+        {selectedWaaz && <Chart title="Jamaat" points={dashboard.jamaatBreakdown} />}
         {selectedWaaz && <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={{ waaz: selectedWaaz }} />}
         {selectedWaaz && <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={{ waaz: selectedWaaz }} />}
       </div>

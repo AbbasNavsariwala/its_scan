@@ -177,6 +177,19 @@ export async function getDashboard(filters: Filters) {
         WHEN p.age BETWEEN 46 AND 60 THEN '46-60'
         ELSE '61+'
       END;
+
+    SELECT CASE
+        WHEN UPPER(LTRIM(RTRIM(COALESCE(CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END, '')))) LIKE 'TAMPA%' THEN 'Tampa Mumineen'
+        ELSE 'Mehmano'
+      END AS label,
+      COUNT(*) AS value
+    FROM dbo.team_submission s
+    LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
+    WHERE ${where}
+    GROUP BY CASE
+        WHEN UPPER(LTRIM(RTRIM(COALESCE(CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END, '')))) LIKE 'TAMPA%' THEN 'Tampa Mumineen'
+        ELSE 'Mehmano'
+      END;
     ` : ""}
   `);
 
@@ -216,6 +229,7 @@ export async function getDashboard(filters: Filters) {
     recentSubmissions: includeDetailedBreakdowns ? recordsets[2] : [],
     waazBreakdown: waazChart.recordset,
     genderBreakdown: includeDetailedBreakdowns ? recordsets[3] : [],
-    ageBandBreakdown: includeDetailedBreakdowns ? recordsets[4] : []
+    ageBandBreakdown: includeDetailedBreakdowns ? recordsets[4] : [],
+    jamaatBreakdown: includeDetailedBreakdowns ? recordsets[5] : []
   };
 }
