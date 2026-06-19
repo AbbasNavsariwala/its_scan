@@ -113,6 +113,7 @@ export async function getDashboard(filters: Filters) {
   const request = pool.request();
   const where = applySubmissionFilters(request, filters);
   request.input("not_attended_waaz", sql.NVarChar(20), filters.waaz ?? null);
+  const includeDetailedBreakdowns = Boolean(filters.waaz);
   const waazChartFilters = { ...filters, waaz: null };
   const waazChartRequest = pool.request();
   const waazChartWhere = applySubmissionFilters(waazChartRequest, waazChartFilters);
@@ -139,6 +140,7 @@ export async function getDashboard(filters: Filters) {
     FROM dbo.import_batch
     ORDER BY started_at DESC;
 
+    ${includeDetailedBreakdowns ? `
     SELECT TOP 10 s.*, p.age, p.gender, p.city, p.state, p.country
     FROM dbo.team_submission s
     LEFT JOIN dbo.source_person_current p ON p.itsnumber = s.itsnumber
@@ -175,6 +177,7 @@ export async function getDashboard(filters: Filters) {
         WHEN p.age BETWEEN 46 AND 60 THEN '46-60'
         ELSE '61+'
       END;
+    ` : ""}
   `);
 
   const waazChart = await waazChartRequest.query(`
@@ -210,9 +213,9 @@ export async function getDashboard(filters: Filters) {
   return {
     cards: recordsets[0][0],
     latestImport: recordsets[1][0] ?? null,
-    recentSubmissions: recordsets[2],
+    recentSubmissions: includeDetailedBreakdowns ? recordsets[2] : [],
     waazBreakdown: waazChart.recordset,
-    genderBreakdown: recordsets[3],
-    ageBandBreakdown: recordsets[4]
+    genderBreakdown: includeDetailedBreakdowns ? recordsets[3] : [],
+    ageBandBreakdown: includeDetailedBreakdowns ? recordsets[4] : []
   };
 }

@@ -478,6 +478,7 @@ function AdminDashboard() {
   const [notice, setNotice] = useState<Notice>(null);
   const [selectedWaaz, setSelectedWaaz] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [readyAt, setReadyAt] = useState<string | null>(dashboard ? new Date().toLocaleTimeString() : null);
   const dashboardPath = selectedWaaz ? `${adminApi.dashboard}?waaz=${encodeURIComponent(selectedWaaz)}` : adminApi.dashboard;
 
   async function refreshDashboard(path = dashboardPath, showLoading = true) {
@@ -489,6 +490,7 @@ function AdminDashboard() {
       const fresh = await apiFetch<Dashboard>(path);
       saveDashboardCache(path, fresh);
       setDashboard(fresh);
+      setReadyAt(new Date().toLocaleTimeString());
     } catch (error) {
       setNotice({ type: "error", text: (error as Error).message });
     } finally {
@@ -502,6 +504,9 @@ function AdminDashboard() {
     const cached = loadDashboardCache(dashboardPath);
     if (cached) {
       setDashboard(cached);
+      setReadyAt(new Date().toLocaleTimeString());
+    } else {
+      setReadyAt(null);
     }
     void refreshDashboard(dashboardPath, false);
   }, [dashboardPath]);
@@ -531,7 +536,10 @@ function AdminDashboard() {
   return (
     <main className="page">
       <div className="page-heading">
-        <h1>Admin Dashboard</h1>
+        <div>
+          <h1>Admin Dashboard</h1>
+          <p className="dashboard-ready">{refreshing ? "Refreshing dashboard records..." : readyAt ? `Dashboard records ready for viewing at ${readyAt}` : "Preparing dashboard records..."}</p>
+        </div>
         <div className="dashboard-actions">
           <label className="dashboard-filter">
             Waaz
@@ -555,13 +563,15 @@ function AdminDashboard() {
       </div>
       <div className="dashboard-grid">
         {!selectedWaaz && <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />}
-        <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
-        <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={selectedWaaz ? { waaz: selectedWaaz } : undefined} />
+        {selectedWaaz && <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={{ waaz: selectedWaaz }} />}
+        {selectedWaaz && <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={{ waaz: selectedWaaz }} />}
       </div>
-      <section className="table-section">
-        <h2>Recent submissions</h2>
-        <Table rows={dashboard.recentSubmissions} />
-      </section>
+      {selectedWaaz && (
+        <section className="table-section">
+          <h2>Recent submissions</h2>
+          <Table rows={dashboard.recentSubmissions} />
+        </section>
+      )}
     </main>
   );
 }
