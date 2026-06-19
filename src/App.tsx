@@ -518,12 +518,56 @@ function saveDashboardCache(path: string, dashboard: Dashboard) {
   localStorage.setItem(`${dashboardCachePrefix}${path}`, JSON.stringify(dashboard));
 }
 
+function dashboardSubmissionPaths(dashboard: Dashboard, selectedWaaz: string) {
+  const paths = new Set<string>();
+  const addSubmissions = (params: Record<string, string> = {}) => {
+    paths.add(withSearchParams(adminApi.submissions, params));
+  };
+
+  if (!selectedWaaz) {
+    for (const point of dashboard.waazBreakdown) {
+      if (Number(point.value) > 0) {
+        addSubmissions({ waaz: point.label });
+      }
+    }
+    return Array.from(paths);
+  }
+
+  addSubmissions({ waaz: selectedWaaz });
+  addSubmissions({ waaz: selectedWaaz, found: "true" });
+  addSubmissions({ waaz: selectedWaaz, found: "false" });
+  addSubmissions({ waaz: selectedWaaz, late: "true" });
+  addSubmissions({ waaz: selectedWaaz, late: "false" });
+  for (const point of dashboard.jamaatBreakdown) {
+    addSubmissions({ waaz: selectedWaaz, jamaatGroup: point.label });
+  }
+  for (const point of dashboard.ageBandBreakdown) {
+    addSubmissions({ waaz: selectedWaaz, ageBand: point.label });
+  }
+  for (const point of dashboard.genderBreakdown) {
+    addSubmissions({ waaz: selectedWaaz, gender: point.label });
+  }
+
+  return Array.from(paths);
+}
+
+async function prefetchDataPage(path: string, dataKey: string) {
+  if (loadDataPageCache(path, dataKey)) {
+    return;
+  }
+
+  const payload = await apiFetch<Record<string, Record<string, unknown>[]>>(path);
+  saveDataPageCache(path, dataKey, payload[dataKey] ?? []);
+}
+
 function AdminDashboard() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(() => loadDashboardCache(adminApi.dashboard));
   const [notice, setNotice] = useState<Notice>(null);
   const [selectedWaaz, setSelectedWaaz] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [readyAt, setReadyAt] = useState<string | null>(dashboard ? new Date().toLocaleTimeString() : null);
+  const [drilldownReadyAt, setDrilldownReadyAt] = useState<string | null>(null);
+  const [prefetchingDrilldowns, setPrefetchingDrilldowns] = useState(false);
   const dashboardPath = selectedWaaz ? `${adminApi.dashboard}?waaz=${encodeURIComponent(selectedWaaz)}` : adminApi.dashboard;
 
   async function refreshDashboard(path = dashboardPath, showLoading = true) {
@@ -555,6 +599,39 @@ function AdminDashboard() {
     }
     void refreshDashboard(dashboardPath, false);
   }, [dashboardPath]);
+
+  useEffect(() => {
+    if (!dashboard) {
+      return undefined;
+    }
+
+    let active = true;
+    const paths = dashboardSubmissionPaths(dashboard, selectedWaaz);
+    setDrilldownReadyAt(null);
+    setPrefetchingDrilldowns(paths.length > 0);
+
+    const run = async () => {
+      for (let index = 0; index < paths.length; index += 2) {
+        if (!active) {
+          return;
+        }
+        await Promise.all(paths.slice(index, index + 2).map((path) => prefetchDataPage(path, "submissions").catch(() => undefined)));
+      }
+      if (active) {
+        setPrefetchingDrilldowns(false);
+        setDrilldownReadyAt(new Date().toLocaleTimeString());
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void run();
+    }, 350);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [dashboard, selectedWaaz]);
 
   if (!dashboard) {
     return <main className="page"><Notice notice={notice} /><p>Loading dashboard...</p></main>;
@@ -588,6 +665,7 @@ function AdminDashboard() {
         <div>
           <h1>Admin Dashboard</h1>
           <p className="dashboard-ready">{refreshing ? "Refreshing dashboard records..." : readyAt ? `Dashboard records ready for viewing at ${readyAt}` : "Preparing dashboard records..."}</p>
+          <p className="dashboard-ready">{prefetchingDrilldowns ? "Preparing chart drilldown records..." : drilldownReadyAt ? `Chart drilldown records ready at ${drilldownReadyAt}` : "Chart drilldown records will prepare after dashboard loads."}</p>
         </div>
         <div className="dashboard-actions">
           <label className="dashboard-filter">
