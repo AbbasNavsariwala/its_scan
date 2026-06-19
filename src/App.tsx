@@ -30,6 +30,7 @@ type Notice = { type: "success" | "error"; text: string } | null;
 
 const routes = {
   login: "/login",
+  changePassword: "/account/password",
   teamSubmit: "/team/submit",
   dashboard: "/admin/dashboard",
   users: "/admin/users",
@@ -139,6 +140,7 @@ function App() {
   return (
     <Shell session={session} path={path} onLogout={logout}>
       {path === routes.teamSubmit && <TeamSubmit />}
+      {path === routes.changePassword && <ChangePassword />}
       {session.user.role === "admin" && path === routes.dashboard && <AdminDashboard />}
       {session.user.role === "admin" && path === routes.users && <UserManagement />}
       {session.user.role === "admin" && path === routes.importCsv && <CsvImport />}
@@ -197,6 +199,48 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   );
 }
 
+function ChangePassword() {
+  const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setNotice(null);
+    if (form.newPassword !== form.confirmPassword) {
+      setNotice({ type: "error", text: "New password and confirm password must match." });
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await apiFetch("/auth/password", {
+        method: "PUT",
+        body: JSON.stringify({ currentPassword: form.currentPassword, newPassword: form.newPassword })
+      });
+      setForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setNotice({ type: "success", text: "Password changed." });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>Change Password</h1>
+      <form className="form-stack" onSubmit={submit}>
+        <label>Current password<input type="password" value={form.currentPassword} onChange={(event) => setForm({ ...form, currentPassword: event.target.value })} /></label>
+        <label>New password<input type="password" value={form.newPassword} onChange={(event) => setForm({ ...form, newPassword: event.target.value })} /></label>
+        <label>Confirm new password<input type="password" value={form.confirmPassword} onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })} /></label>
+        <button className="primary" disabled={busy}>{busy ? "Saving..." : "Change password"}</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
 function Shell({
   children,
   session,
@@ -222,7 +266,8 @@ function Shell({
   ] as const;
 
   const teamLinks = [
-    [routes.teamSubmit, "Submit", Search]
+    [routes.teamSubmit, "Submit", Search],
+    [routes.changePassword, "Password", ShieldCheck]
   ] as const;
 
   const goTo = (href: string) => {
@@ -610,6 +655,20 @@ function Chart({
 function UserManagement() {
   const [notice, setNotice] = useState<Notice>(null);
   const [form, setForm] = useState({ gmailId: "", displayName: "", role: "team", temporaryPassword: "" });
+  const [users, setUsers] = useState<Record<string, unknown>[]>([]);
+
+  async function loadUsers() {
+    try {
+      const payload = await apiFetch<{ users: Record<string, unknown>[] }>(adminApi.users);
+      setUsers(payload.users);
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    }
+  }
+
+  useEffect(() => {
+    void loadUsers();
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -617,15 +676,38 @@ function UserManagement() {
       await apiFetch(adminApi.users, { method: "POST", body: JSON.stringify(form) });
       setNotice({ type: "success", text: "User created." });
       setForm({ gmailId: "", displayName: "", role: "team", temporaryPassword: "" });
+      await loadUsers();
     } catch (error) {
       setNotice({ type: "error", text: (error as Error).message });
     }
   }
 
+  async function updateUser(row: Record<string, unknown>, temporaryPassword = "") {
+    try {
+      await apiFetch(`${adminApi.users}/${row.user_id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          displayName: row.display_name,
+          role: row.role,
+          active: Boolean(row.active),
+          temporaryPassword
+        })
+      });
+      setNotice({ type: "success", text: temporaryPassword ? "User password reset." : "User updated." });
+      await loadUsers();
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    }
+  }
+
+  function patchUser(userId: unknown, patch: Record<string, unknown>) {
+    setUsers((current) => current.map((row) => row.user_id === userId ? { ...row, ...patch } : row));
+  }
+
   return (
-    <main className="page narrow">
+    <main className="page">
       <h1>User Management</h1>
-      <form className="form-stack" onSubmit={submit}>
+      <form className="form-stack user-form" onSubmit={submit}>
         <label>Gmail ID<input value={form.gmailId} onChange={(event) => setForm({ ...form, gmailId: event.target.value })} /></label>
         <label>Display name<input value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
         <label>Role<select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="team">team</option><option value="admin">admin</option></select></label>
@@ -633,6 +715,21 @@ function UserManagement() {
         <button className="primary">Create user</button>
         <Notice notice={notice} />
       </form>
+      <section className="table-section">
+        <h2>Existing users</h2>
+        <div className="user-list">
+          {users.map((row) => (
+            <form className="user-row" key={String(row.user_id)} onSubmit={(event) => { event.preventDefault(); void updateUser(row); }}>
+              <strong>{String(row.gmail_id ?? "")}</strong>
+              <label>Display name<input value={String(row.display_name ?? "")} onChange={(event) => patchUser(row.user_id, { display_name: event.target.value })} /></label>
+              <label>Role<select value={String(row.role ?? "team")} onChange={(event) => patchUser(row.user_id, { role: event.target.value })}><option value="team">team</option><option value="admin">admin</option></select></label>
+              <label className="toggle-row"><input type="checkbox" checked={Boolean(row.active)} onChange={(event) => patchUser(row.user_id, { active: event.target.checked })} /> Active</label>
+              <label>Reset password<input type="password" placeholder="New temporary password" onBlur={(event) => { if (event.target.value) { void updateUser(row, event.target.value); event.target.value = ""; } }} /></label>
+              <button className="secondary" type="submit">Save user</button>
+            </form>
+          ))}
+        </div>
+      </section>
     </main>
   );
 }

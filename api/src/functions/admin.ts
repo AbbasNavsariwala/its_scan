@@ -24,6 +24,13 @@ type CreateUserBody = {
   temporaryPassword?: string;
 };
 
+type UpdateUserBody = {
+  displayName?: string;
+  role?: "admin" | "team";
+  active?: boolean;
+  temporaryPassword?: string;
+};
+
 type CsvImportBody = {
   csvText?: string;
   fileName?: string;
@@ -611,6 +618,84 @@ app.http("admin-users-create", {
         `);
 
       return json(201, { user: result.recordset[0] });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-users-list", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "manage/users",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      const pool = await getPool();
+      const result = await pool.request().query(`
+        SELECT user_id, gmail_id, display_name, role, active, created_at, updated_at
+        FROM dbo.app_users
+        ORDER BY gmail_id
+      `);
+
+      return json(200, { users: result.recordset });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-users-update", {
+  methods: ["PUT"],
+  authLevel: "anonymous",
+  route: "manage/users/{userId}",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      const userId = Number(request.params.userId);
+      const body = (await request.json()) as UpdateUserBody;
+      const displayName = String(body.displayName ?? "").trim() || null;
+      const role = body.role;
+      const active = Boolean(body.active);
+      const temporaryPassword = String(body.temporaryPassword ?? "");
+
+      if (!Number.isInteger(userId) || userId <= 0) {
+        return json(400, { error: "Valid userId is required." });
+      }
+      if (role !== "admin" && role !== "team") {
+        return json(400, { error: "Role must be admin or team." });
+      }
+      if (temporaryPassword && temporaryPassword.length < 8) {
+        return json(400, { error: "Temporary password must be at least 8 characters." });
+      }
+
+      const hash = temporaryPassword ? await bcrypt.hash(temporaryPassword, 12) : null;
+      const pool = await getPool();
+      const result = await pool
+        .request()
+        .input("user_id", sql.Int, userId)
+        .input("display_name", sql.NVarChar(255), displayName)
+        .input("role", sql.NVarChar(20), role)
+        .input("active", sql.Bit, active)
+        .input("temp_password_hash", sql.NVarChar(255), hash)
+        .query(`
+          UPDATE dbo.app_users
+          SET display_name = @display_name,
+              role = @role,
+              active = @active,
+              temp_password_hash = COALESCE(@temp_password_hash, temp_password_hash),
+              updated_at = SYSUTCDATETIME()
+          OUTPUT INSERTED.user_id, INSERTED.gmail_id, INSERTED.display_name, INSERTED.role, INSERTED.active, INSERTED.created_at, INSERTED.updated_at
+          WHERE user_id = @user_id
+        `);
+
+      if (!result.recordset[0]) {
+        return json(404, { error: "User not found." });
+      }
+
+      return json(200, { user: result.recordset[0] });
     } catch (error) {
       return errorResponse(error);
     }

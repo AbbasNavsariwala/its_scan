@@ -227,6 +227,31 @@ h2 {
   gap: 16px;
 }
 
+.user-form {
+  max-width: 760px;
+}
+
+.user-list {
+  display: grid;
+  gap: 12px;
+}
+
+.user-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) 140px 120px minmax(190px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--surface);
+}
+
+.user-row strong {
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+
 label {
   display: grid;
   gap: 7px;
@@ -639,6 +664,10 @@ th span {
 
   .form-stack {
     gap: 18px;
+  }
+
+  .user-row {
+    grid-template-columns: 1fr;
   }
 
   label {

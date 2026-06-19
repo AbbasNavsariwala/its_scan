@@ -9,6 +9,11 @@ type LoginBody = {
   password?: string;
 };
 
+type ChangePasswordBody = {
+  currentPassword?: string;
+  newPassword?: string;
+};
+
 app.http("auth-login", {
   methods: ["POST"],
   authLevel: "anonymous",
@@ -65,6 +70,59 @@ app.http("auth-me", {
     try {
       const user = requireAuth(request);
       return json(200, { user });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("auth-change-password", {
+  methods: ["PUT"],
+  authLevel: "anonymous",
+  route: "auth/password",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      const body = (await request.json()) as ChangePasswordBody;
+      const currentPassword = String(body.currentPassword ?? "");
+      const newPassword = String(body.newPassword ?? "");
+
+      if (!currentPassword || !newPassword) {
+        return json(400, { error: "Current password and new password are required." });
+      }
+      if (newPassword.length < 8) {
+        return json(400, { error: "New password must be at least 8 characters." });
+      }
+
+      const pool = await getPool();
+      const result = await pool
+        .request()
+        .input("user_id", sql.Int, user.userId)
+        .query("SELECT temp_password_hash FROM dbo.app_users WHERE user_id = @user_id AND active = 1");
+
+      const row = result.recordset[0];
+      if (!row) {
+        return json(401, { error: "Invalid session." });
+      }
+
+      const passwordOk = await bcrypt.compare(currentPassword, row.temp_password_hash);
+      if (!passwordOk) {
+        return json(400, { error: "Current password is incorrect." });
+      }
+
+      const hash = await bcrypt.hash(newPassword, 12);
+      await pool
+        .request()
+        .input("user_id", sql.Int, user.userId)
+        .input("temp_password_hash", sql.NVarChar(255), hash)
+        .query(`
+          UPDATE dbo.app_users
+          SET temp_password_hash = @temp_password_hash,
+              updated_at = SYSUTCDATETIME()
+          WHERE user_id = @user_id
+        `);
+
+      return json(200, { ok: true });
     } catch (error) {
       return errorResponse(error);
     }
