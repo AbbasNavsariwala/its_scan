@@ -612,7 +612,7 @@ function AdminDashboard() {
       </div>
       <div className="dashboard-grid">
         {!selectedWaaz && <Chart title="Waaz" points={dashboard.waazBreakdown} param="waaz" />}
-        {selectedWaaz && <Chart title="Jamaat" points={dashboard.jamaatBreakdown} />}
+        {selectedWaaz && <Chart title="Jamaat" points={dashboard.jamaatBreakdown} param="jamaatGroup" baseParams={{ waaz: selectedWaaz }} />}
         {selectedWaaz && <Chart title="Age Bands" points={dashboard.ageBandBreakdown} param="ageBand" baseParams={{ waaz: selectedWaaz }} />}
         {selectedWaaz && <Chart title="Gender" points={dashboard.genderBreakdown} param="gender" baseParams={{ waaz: selectedWaaz }} />}
       </div>

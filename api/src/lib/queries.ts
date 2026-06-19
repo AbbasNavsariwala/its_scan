@@ -10,6 +10,7 @@ export type Filters = {
   found?: string | null;
   late?: string | null;
   ageBand?: string | null;
+  jamaatGroup?: string | null;
   dateFrom?: string | null;
   dateTo?: string | null;
 };
@@ -25,6 +26,7 @@ export function getFilters(search: URLSearchParams): Filters {
     found: search.get("found"),
     late: search.get("late"),
     ageBand: search.get("ageBand"),
+    jamaatGroup: search.get("jamaatGroup"),
     dateFrom: search.get("dateFrom"),
     dateTo: search.get("dateTo")
   };
@@ -73,6 +75,12 @@ export function applySubmissionFilters(request: sql.Request, filters: Filters) {
     if (ageBandWhere) {
       where.push(ageBandWhere);
     }
+  }
+  if (filters.jamaatGroup === "Tampa Mumineen") {
+    where.push("UPPER(LTRIM(RTRIM(COALESCE(CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END, '')))) LIKE 'TAMPA%'");
+  }
+  if (filters.jamaatGroup === "Mehmano") {
+    where.push("UPPER(LTRIM(RTRIM(COALESCE(CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END, '')))) NOT LIKE 'TAMPA%'");
   }
   if (filters.dateFrom) {
     request.input("date_from", sql.DateTime2, new Date(filters.dateFrom));
