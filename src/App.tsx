@@ -139,7 +139,7 @@ function App() {
 
   return (
     <Shell session={session} path={path} onLogout={logout}>
-      {path === routes.teamSubmit && <TeamSubmit />}
+      {path === routes.teamSubmit && <TeamSubmit session={session} />}
       {path === routes.changePassword && <ChangePassword />}
       {session.user.role === "admin" && path === routes.dashboard && <AdminDashboard />}
       {session.user.role === "admin" && path === routes.users && <UserManagement />}
@@ -319,8 +319,35 @@ function Shell({
   );
 }
 
-function TeamSubmit() {
-  const [waazValue, setWaazValue] = useState("2-Waaz");
+function tampaDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value ?? "2026"),
+    month: Number(parts.find((part) => part.type === "month")?.value ?? "6"),
+    day: Number(parts.find((part) => part.type === "day")?.value ?? "19")
+  };
+}
+
+function waazForToday() {
+  const { year, month, day } = tampaDateParts();
+  if (year !== 2026 || month !== 6) {
+    return "10-Waaz";
+  }
+
+  const waazNumber = Math.min(10, Math.max(2, day - 14));
+  return `${waazNumber}-Waaz`;
+}
+
+function TeamSubmit({ session }: { session: Session }) {
+  const lockedWaazValue = waazForToday();
+  const canChangeWaaz = session.user.role === "admin";
+  const [waazValue, setWaazValue] = useState(lockedWaazValue);
   const [itsnumber, setItsnumber] = useState("");
   const [submittedName, setSubmittedName] = useState("");
   const [matches, setMatches] = useState<DirectoryRecord[]>([]);
@@ -334,6 +361,17 @@ function TeamSubmit() {
     matches.find((match) => match.itsnumber === itsnumber)?.full_name ||
     null;
   const visibleMatches = itsnumber.length === 8 ? matches.filter((match) => match.itsnumber === itsnumber) : matches;
+
+  useEffect(() => {
+    if (canChangeWaaz) {
+      return undefined;
+    }
+
+    const lockWaaz = () => setWaazValue(waazForToday());
+    lockWaaz();
+    const timer = window.setInterval(lockWaaz, 60000);
+    return () => window.clearInterval(timer);
+  }, [canChangeWaaz]);
 
   useEffect(() => {
     const prefix = itsnumber.replace(/\D/g, "").slice(0, 8);
@@ -460,7 +498,7 @@ function TeamSubmit() {
       <form className="form-stack" onSubmit={submit}>
         <label>
           Waaz
-          <select value={waazValue} onChange={(event) => setWaazValue(event.target.value)}>
+          <select value={waazValue} disabled={!canChangeWaaz} onChange={(event) => setWaazValue(event.target.value)}>
             {waazValues.map((value) => <option key={value}>{value}</option>)}
           </select>
         </label>
