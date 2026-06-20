@@ -30,10 +30,31 @@ app.http("team-search-its", {
         .request()
         .input("prefix", sql.VarChar(8), `${prefix}%`)
         .query(`
+          WITH named_non_source AS (
+            SELECT itsnumber, MAX(NULLIF(LTRIM(RTRIM(submitted_name)), '')) AS full_name
+            FROM dbo.team_submission
+            WHERE found_in_source = 0
+              AND itsnumber LIKE @prefix
+              AND NULLIF(LTRIM(RTRIM(submitted_name)), '') IS NOT NULL
+              AND LOWER(LTRIM(RTRIM(submitted_name))) <> 'mehman'
+            GROUP BY itsnumber
+          )
           SELECT TOP 10 itsnumber, full_name
-          FROM dbo.source_person_current
-          WHERE is_current = 1
-            AND itsnumber LIKE @prefix
+          FROM (
+            SELECT itsnumber, full_name, 0 AS source_order
+            FROM dbo.source_person_current
+            WHERE is_current = 1
+              AND itsnumber LIKE @prefix
+            UNION ALL
+            SELECT n.itsnumber, n.full_name, 1 AS source_order
+            FROM named_non_source n
+            WHERE NOT EXISTS (
+              SELECT 1
+              FROM dbo.source_person_current p
+              WHERE p.itsnumber = n.itsnumber
+                AND p.is_current = 1
+            )
+          ) matches
           ORDER BY itsnumber
         `);
 
@@ -55,9 +76,29 @@ app.http("team-directory", {
 
       const pool = await getPool();
       const result = await pool.request().query(`
+        WITH named_non_source AS (
+          SELECT itsnumber, MAX(NULLIF(LTRIM(RTRIM(submitted_name)), '')) AS full_name
+          FROM dbo.team_submission
+          WHERE found_in_source = 0
+            AND NULLIF(LTRIM(RTRIM(submitted_name)), '') IS NOT NULL
+            AND LOWER(LTRIM(RTRIM(submitted_name))) <> 'mehman'
+          GROUP BY itsnumber
+        )
         SELECT itsnumber, full_name
-        FROM dbo.source_person_current
-        WHERE is_current = 1
+        FROM (
+          SELECT itsnumber, full_name
+          FROM dbo.source_person_current
+          WHERE is_current = 1
+          UNION ALL
+          SELECT n.itsnumber, n.full_name
+          FROM named_non_source n
+          WHERE NOT EXISTS (
+            SELECT 1
+            FROM dbo.source_person_current p
+            WHERE p.itsnumber = n.itsnumber
+              AND p.is_current = 1
+          )
+        ) directory
         ORDER BY itsnumber
       `);
 

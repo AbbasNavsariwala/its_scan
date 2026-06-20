@@ -11,6 +11,9 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
+    "android:build": "vite build --mode android && cap sync android",
+    "android:open": "cap open android",
+    "android:sync": "cap sync android",
     "storage:dev": "azurite --location .azurite --silent",
     "api:dev": "npm --prefix api run start",
     "api:build": "npm --prefix api run build",
@@ -21,6 +24,9 @@
     "sql:reset": "bash scripts/local-sql-reset.sh"
   },
   "dependencies": {
+    "@capacitor/android": "^8.4.1",
+    "@capacitor/cli": "^8.4.1",
+    "@capacitor/core": "^8.4.1",
     "@vitejs/plugin-react": "^5.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.1.0",

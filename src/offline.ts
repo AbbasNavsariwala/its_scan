@@ -60,6 +60,25 @@ export function searchDirectory(prefix: string, limit = 10) {
     .slice(0, limit);
 }
 
+export function cacheNamedSubmission(itsnumber: string, submittedName: string) {
+  const normalizedIts = itsnumber.replace(/\D/g, "").slice(0, 8);
+  const normalizedName = submittedName.trim();
+  if (!/^\d{8}$/.test(normalizedIts) || !normalizedName || normalizedName.toLowerCase() === "mehman") {
+    return;
+  }
+
+  const records = getCachedDirectory();
+  const existing = records.find((record) => record.itsnumber === normalizedIts);
+  if (existing?.full_name) {
+    return;
+  }
+
+  const updated = existing
+    ? records.map((record) => record.itsnumber === normalizedIts ? { ...record, full_name: normalizedName } : record)
+    : [...records, { itsnumber: normalizedIts, full_name: normalizedName }];
+  localStorage.setItem(directoryKey, JSON.stringify(updated.sort((a, b) => a.itsnumber.localeCompare(b.itsnumber))));
+}
+
 export function getPendingSubmissions(): PendingSubmission[] {
   const raw = localStorage.getItem(pendingKey);
   if (!raw) return [];

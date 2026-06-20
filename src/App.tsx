@@ -1,8 +1,11 @@
 import { isValidElement, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
   BarChart3,
   Database,
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   History,
   LogOut,
@@ -15,6 +18,7 @@ import {
 } from "lucide-react";
 import { ApiError, apiFetch, downloadCsv, loadSession, saveSession } from "./api";
 import {
+  cacheNamedSubmission,
   type DirectoryRecord,
   getPendingSubmissions,
   queueSubmission,
@@ -27,6 +31,7 @@ import type { Dashboard, Session } from "./types";
 import { waazValues } from "./types";
 
 type Notice = { type: "success" | "error"; text: string } | null;
+const shouldRedirectTeamWeb = import.meta.env.VITE_REDIRECT_TEAM_WEB_TO_ANDROID === "true" && !Capacitor.isNativePlatform();
 
 const routes = {
   login: "/login",
@@ -137,6 +142,10 @@ function App() {
     return <LoginPage onLogin={setSession} />;
   }
 
+  if (shouldRedirectTeamWeb && session.user.role === "team") {
+    return <UseAndroidApp onLogout={logout} />;
+  }
+
   return (
     <Shell session={session} path={path} onLogout={logout}>
       {path === routes.teamSubmit && <TeamSubmit session={session} />}
@@ -190,13 +199,78 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
         </label>
         <label>
           Temporary password
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" />
+          <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
         </label>
         <button className="primary" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
         <Notice notice={notice} />
       </form>
     </main>
   );
+}
+
+function UseAndroidApp({ onLogout }: { onLogout: () => void }) {
+  return (
+    <main className="login-screen">
+      <section className="login-panel">
+        <div className="brand-mark"><ShieldCheck size={30} /></div>
+        <h1>Use Android App</h1>
+        <p>Team submissions are enabled in the Android app. Admin web access remains available.</p>
+        <button className="primary" type="button" onClick={onLogout}>Sign out</button>
+      </section>
+    </main>
+  );
+}
+
+function PasswordInput({
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  onBlur
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  autoComplete?: string;
+  onBlur?: () => void;
+}) {
+  const [visible, setVisible] = useState(false);
+  const Icon = visible ? EyeOff : Eye;
+
+  return (
+    <div className="password-field">
+      <input
+        type={visible ? "text" : "password"}
+        value={value}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+      />
+      <button
+        type="button"
+        className="password-toggle"
+        aria-label={visible ? "Hide password" : "Show password"}
+        onClick={() => setVisible((next) => !next)}
+      >
+        <Icon size={20} />
+      </button>
+    </div>
+  );
+}
+
+function ResetPasswordInput({ onReset }: { onReset: (temporaryPassword: string) => void }) {
+  const [value, setValue] = useState("");
+
+  const submitReset = () => {
+    if (!value) {
+      return;
+    }
+    onReset(value);
+    setValue("");
+  };
+
+  return <PasswordInput value={value} onChange={setValue} placeholder="New temporary password" onBlur={submitReset} />;
 }
 
 function ChangePassword() {
@@ -231,9 +305,9 @@ function ChangePassword() {
     <main className="page narrow">
       <h1>Change Password</h1>
       <form className="form-stack" onSubmit={submit}>
-        <label>Current password<input type="password" value={form.currentPassword} onChange={(event) => setForm({ ...form, currentPassword: event.target.value })} /></label>
-        <label>New password<input type="password" value={form.newPassword} onChange={(event) => setForm({ ...form, newPassword: event.target.value })} /></label>
-        <label>Confirm new password<input type="password" value={form.confirmPassword} onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })} /></label>
+        <label>Current password<PasswordInput value={form.currentPassword} onChange={(currentPassword) => setForm({ ...form, currentPassword })} /></label>
+        <label>New password<PasswordInput value={form.newPassword} onChange={(newPassword) => setForm({ ...form, newPassword })} /></label>
+        <label>Confirm new password<PasswordInput value={form.confirmPassword} onChange={(confirmPassword) => setForm({ ...form, confirmPassword })} /></label>
         <button className="primary" disabled={busy}>{busy ? "Saving..." : "Change password"}</button>
         <Notice notice={notice} />
       </form>
@@ -356,11 +430,20 @@ function TeamSubmit({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [pendingCount, setPendingCount] = useState(() => getPendingSubmissions().length);
   const [syncing, setSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const syncInFlightRef = useRef(false);
   const exactMatch =
     (selectedPerson?.itsnumber === itsnumber ? selectedPerson.full_name : null) ||
     matches.find((match) => match.itsnumber === itsnumber)?.full_name ||
     null;
   const visibleMatches = itsnumber.length === 8 ? matches.filter((match) => match.itsnumber === itsnumber) : matches;
+
+  const clearSubmitForm = () => {
+    setItsnumber("");
+    setSubmittedName("");
+    setMatches([]);
+    setSelectedPerson(null);
+  };
 
   useEffect(() => {
     if (canChangeWaaz) {
@@ -385,7 +468,7 @@ function TeamSubmit({ session }: { session: Session }) {
     }
     const timer = window.setTimeout(async () => {
       const localMatches = searchDirectory(prefix);
-      if (localMatches.length > 0 || !navigator.onLine) {
+      if (localMatches.length > 0 || !isOnline) {
         setMatches(localMatches);
         return;
       }
@@ -398,7 +481,7 @@ function TeamSubmit({ session }: { session: Session }) {
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [itsnumber]);
+  }, [isOnline, itsnumber]);
 
   useEffect(() => {
     refreshDirectory()
@@ -406,6 +489,11 @@ function TeamSubmit({ session }: { session: Session }) {
   }, []);
 
   async function syncQueue() {
+    if (syncInFlightRef.current || getPendingSubmissions().length === 0) {
+      return;
+    }
+
+    syncInFlightRef.current = true;
     setSyncing(true);
     try {
       const result = await syncPendingSubmissions();
@@ -416,18 +504,37 @@ function TeamSubmit({ session }: { session: Session }) {
     } catch {
       setPendingCount(getPendingSubmissions().length);
     } finally {
+      syncInFlightRef.current = false;
       setSyncing(false);
     }
   }
 
   useEffect(() => {
-    const onOnline = () => {
+    const tryOnlineSync = () => {
+      setIsOnline(navigator.onLine);
+      if (!navigator.onLine || getPendingSubmissions().length === 0) {
+        return;
+      }
+
       refreshDirectory()
         .catch(() => undefined);
       void syncQueue();
     };
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
+
+    const onOffline = () => setIsOnline(false);
+    const interval = window.setInterval(tryOnlineSync, 10000);
+
+    window.addEventListener("online", tryOnlineSync);
+    window.addEventListener("focus", tryOnlineSync);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", tryOnlineSync);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", tryOnlineSync);
+      window.removeEventListener("focus", tryOnlineSync);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", tryOnlineSync);
+    };
   }, []);
 
   async function submit(event: FormEvent) {
@@ -444,17 +551,17 @@ function TeamSubmit({ session }: { session: Session }) {
 
     const saveOffline = () => {
       queueSubmission(payload);
+      if (!exactMatch) {
+        cacheNamedSubmission(payload.itsnumber, payload.submittedName);
+      }
       setPendingCount(getPendingSubmissions().length);
       setNotice({ type: "success", text: "Saved offline. It will sync when internet returns." });
-      setItsnumber("");
-      setSubmittedName("");
-      setMatches([]);
-      setSelectedPerson(null);
+      clearSubmitForm();
     };
 
     let timeout: number | null = null;
     try {
-      if (!navigator.onLine) {
+      if (!isOnline) {
         saveOffline();
         return;
       }
@@ -466,14 +573,17 @@ function TeamSubmit({ session }: { session: Session }) {
         body: JSON.stringify(payload),
         signal: controller.signal
       });
+      if (!exactMatch) {
+        cacheNamedSubmission(payload.itsnumber, payload.submittedName);
+      }
       setNotice({ type: "success", text: "Submission saved." });
-      setItsnumber("");
-      setSubmittedName("");
-      setMatches([]);
-      setSelectedPerson(null);
+      clearSubmitForm();
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) {
         setNotice({ type: "error", text: error.message });
+        if (error.status === 409) {
+          clearSubmitForm();
+        }
       } else {
         saveOffline();
       }
@@ -489,7 +599,7 @@ function TeamSubmit({ session }: { session: Session }) {
     <main className="page narrow">
       <h1>Waaz Submission</h1>
       <div className="offline-status">
-        <span>{navigator.onLine ? "Online" : "Offline mode"}</span>
+        <span>{isOnline ? "Online" : "Offline mode"}</span>
         <span>{pendingCount} pending</span>
         <button type="button" className="secondary compact" disabled={syncing || pendingCount === 0} onClick={syncQueue}>
           {syncing ? "Syncing..." : "Sync now"}
@@ -832,7 +942,7 @@ function UserManagement() {
         <label>Gmail ID<input value={form.gmailId} onChange={(event) => setForm({ ...form, gmailId: event.target.value })} /></label>
         <label>Display name<input value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
         <label>Role<select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}><option value="team">team</option><option value="admin">admin</option></select></label>
-        <label>Temporary password<input type="password" value={form.temporaryPassword} onChange={(event) => setForm({ ...form, temporaryPassword: event.target.value })} /></label>
+        <label>Temporary password<PasswordInput value={form.temporaryPassword} onChange={(temporaryPassword) => setForm({ ...form, temporaryPassword })} /></label>
         <button className="primary">Create user</button>
         <Notice notice={notice} />
       </form>
@@ -845,7 +955,7 @@ function UserManagement() {
               <label>Display name<input value={String(row.display_name ?? "")} onChange={(event) => patchUser(row.user_id, { display_name: event.target.value })} /></label>
               <label>Role<select value={String(row.role ?? "team")} onChange={(event) => patchUser(row.user_id, { role: event.target.value })}><option value="team">team</option><option value="admin">admin</option></select></label>
               <label className="toggle-row"><input type="checkbox" checked={Boolean(row.active)} onChange={(event) => patchUser(row.user_id, { active: event.target.checked })} /> Active</label>
-              <label>Reset password<input type="password" placeholder="New temporary password" onBlur={(event) => { if (event.target.value) { void updateUser(row, event.target.value); event.target.value = ""; } }} /></label>
+              <label>Reset password<ResetPasswordInput onReset={(temporaryPassword) => void updateUser(row, temporaryPassword)} /></label>
               <button className="secondary" type="submit">Save user</button>
             </form>
           ))}
@@ -1324,6 +1434,7 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
 
   function startColumnResize(column: string, event: ReactPointerEvent<HTMLButtonElement>) {
     event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
     setResize({
       column,
       startX: event.clientX,
@@ -1332,7 +1443,7 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
   }
 
   return (
-    <div className="table-block">
+    <div className={`table-block ${resize ? "is-resizing" : ""}`}>
       <div className="table-wrap">
         <table>
           <thead>

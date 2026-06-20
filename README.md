@@ -55,3 +55,26 @@ Admin and Team web app for managing source person records by ITS number and coll
     ```
 
 Full Azure and testing steps are in [SETUP.md](./SETUP.md).
+
+## Android APK Testing
+The Android app is a separate Capacitor shell around the same React app. It uses the same Azure API and Azure SQL database as the webapp.
+
+1. Install Android Studio and open it once so Android SDK/Gradle components are ready.
+2. Build and sync the Android project:
+   ```bash
+   source .venv/bin/activate
+   npm run android:build
+   ```
+3. Open the Android project:
+   ```bash
+   npm run android:open
+   ```
+4. In Android Studio, build or run the APK on a connected Android device.
+
+Android API config lives in `.env.android`:
+```bash
+VITE_API_BASE_URL=https://calm-sky-0375ed310.7.azurestaticapps.net/api
+VITE_REDIRECT_TEAM_WEB_TO_ANDROID=false
+```
+
+Keep `VITE_REDIRECT_TEAM_WEB_TO_ANDROID=false` while testing so Team users can still use the webapp. Change it to `true` in a future web build only after Android Team testing is confirmed.

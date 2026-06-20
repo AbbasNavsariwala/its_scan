@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import type { Session } from "./types";
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? "/api";
@@ -48,6 +49,27 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, sessi
   if (session?.token) {
     headers.set("Authorization", `Bearer ${session.token}`);
     headers.set("x-its-auth", session.token);
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    const nativeResponse = await CapacitorHttp.request({
+      url: `${apiBase}${path}`,
+      method: options.method ?? "GET",
+      headers: Object.fromEntries(headers.entries()),
+      data: typeof options.body === "string" ? JSON.parse(options.body) : options.body,
+      responseType: "json",
+      connectTimeout: 30000,
+      readTimeout: 60000
+    });
+
+    if (nativeResponse.status < 200 || nativeResponse.status >= 300) {
+      const payload = typeof nativeResponse.data === "object" && nativeResponse.data !== null ? nativeResponse.data : {};
+      const message = "error" in payload && typeof payload.error === "string" ? payload.error : "Request failed.";
+      clearExpiredSession(nativeResponse.status, message);
+      throw new ApiError(message, nativeResponse.status);
+    }
+
+    return nativeResponse.data as T;
   }
 
   const response = await fetch(`${apiBase}${path}`, {

@@ -277,6 +277,33 @@ select:focus {
   border-color: var(--accent);
 }
 
+.password-field {
+  position: relative;
+  display: grid;
+}
+
+.password-field input {
+  padding-right: 56px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent-strong);
+  background: transparent;
+}
+
+.password-toggle:focus,
+.password-toggle:hover {
+  outline: 3px solid var(--focus);
+  background: var(--accent-soft);
+}
+
 .primary,
 .secondary {
   min-height: 52px;
@@ -472,6 +499,7 @@ select:focus {
 .table-wrap {
   width: 100%;
   overflow: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
@@ -510,16 +538,38 @@ th span {
 .column-resize-handle {
   position: absolute;
   top: 0;
-  right: -5px;
+  right: -12px;
   z-index: 2;
-  width: 10px;
+  width: 24px;
   height: 100%;
   min-height: 0;
   border: 0;
   border-radius: 0;
   padding: 0;
+  touch-action: none;
   cursor: col-resize;
   background: transparent;
+}
+
+.column-resize-handle::after {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 11px;
+  width: 2px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  content: "";
+}
+
+.table-block.is-resizing,
+.table-block.is-resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.table-block.is-resizing .table-wrap {
+  touch-action: none;
 }
 
 .column-resize-handle:hover,
@@ -726,6 +776,16 @@ th span {
   .selected-person,
   .notice {
     font-size: 18px;
+  }
+
+  .column-resize-handle {
+    right: -18px;
+    width: 36px;
+  }
+
+  .column-resize-handle::after {
+    left: 17px;
+    width: 3px;
   }
 
   .sidebar nav {
