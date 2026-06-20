@@ -7,7 +7,12 @@ export function getPool() {
     throw new Error("SQL_CONNECTION_STRING is not configured.");
   }
 
-  poolPromise ??= sql.connect(process.env.SQL_CONNECTION_STRING);
+  if (!poolPromise) {
+    poolPromise = sql.connect(process.env.SQL_CONNECTION_STRING).catch((error) => {
+      poolPromise = null;
+      throw error;
+    });
+  }
   return poolPromise;
 }
 

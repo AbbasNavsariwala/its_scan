@@ -168,12 +168,23 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
+  const [warmingUp, setWarmingUp] = useState(true);
+  const warmupPromiseRef = useRef<Promise<void> | null>(null);
+
+  useEffect(() => {
+    const warmup = apiFetch<{ ready: boolean }>("/auth/warmup", {}, null)
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => setWarmingUp(false));
+    warmupPromiseRef.current = warmup;
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setNotice(null);
     try {
+      await warmupPromiseRef.current;
       const session = await apiFetch<Session>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ gmailId, password })
@@ -192,7 +203,7 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
       <form className="login-panel" onSubmit={submit}>
         <div className="brand-mark"><ShieldCheck size={30} /></div>
         <h1>ITS Scan</h1>
-        <p>Admin and team attendance workflow</p>
+        <p>{warmingUp ? "Preparing secure login..." : "Admin and team attendance workflow"}</p>
         <label>
           Gmail ID
           <input value={gmailId} onChange={(event) => setGmailId(event.target.value)} type="email" autoComplete="username" />
@@ -541,19 +552,18 @@ function TeamSubmit({ session }: { session: Session }) {
     event.preventDefault();
     setBusy(true);
     setNotice(null);
+    const effectiveSubmittedName = submittedName.trim() || exactMatch || "";
     const payload: PendingSubmission = {
       waazValue,
       itsnumber,
-      submittedName,
+      submittedName: effectiveSubmittedName,
       clientRequestId: crypto.randomUUID(),
       queuedAt: new Date().toISOString()
     };
 
     const saveOffline = () => {
       queueSubmission(payload);
-      if (!exactMatch) {
-        cacheNamedSubmission(payload.itsnumber, payload.submittedName);
-      }
+      cacheNamedSubmission(payload.itsnumber, payload.submittedName);
       setPendingCount(getPendingSubmissions().length);
       setNotice({ type: "success", text: "Saved offline. It will sync when internet returns." });
       clearSubmitForm();
@@ -573,9 +583,7 @@ function TeamSubmit({ session }: { session: Session }) {
         body: JSON.stringify(payload),
         signal: controller.signal
       });
-      if (!exactMatch) {
-        cacheNamedSubmission(payload.itsnumber, payload.submittedName);
-      }
+      cacheNamedSubmission(payload.itsnumber, payload.submittedName);
       setNotice({ type: "success", text: "Submission saved." });
       clearSubmitForm();
     } catch (error) {
@@ -624,6 +632,7 @@ function TeamSubmit({ session }: { session: Session }) {
                 key={match.itsnumber}
                 onClick={() => {
                   setItsnumber(match.itsnumber);
+                  setSubmittedName(match.full_name ?? "");
                   setSelectedPerson(match);
                   setMatches([]);
                 }}

@@ -14,6 +14,23 @@ type ChangePasswordBody = {
   newPassword?: string;
 };
 
+app.http("auth-warmup", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "auth/warmup",
+  handler: async (_request: HttpRequest, context: InvocationContext) => {
+    const startedAt = Date.now();
+    try {
+      const pool = await getPool();
+      await pool.request().query("SELECT 1 AS ready");
+      context.log(`Login services ready in ${Date.now() - startedAt}ms`);
+      return json(200, { ready: true });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
 app.http("auth-login", {
   methods: ["POST"],
   authLevel: "anonymous",
