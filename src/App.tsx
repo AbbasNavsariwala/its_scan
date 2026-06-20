@@ -802,12 +802,14 @@ function AdminDashboard() {
   const notAttendedPath = withSearchParams(routes.notAttended, selectedWaaz ? { waaz: selectedWaaz } : {});
 
   const totalNotAttended = Math.max(0, Number(dashboard.cards.totalSourceRecords ?? 0) - Number(dashboard.cards.totalSubmissions ?? 0));
+  const thaalCount = Math.ceil(Number(dashboard.cards.totalSubmissions ?? 0) / 8);
   const allWaazCards = [
     ["Total Registered Mumineen/Mehman", dashboard.cards.totalSourceRecords, routes.sourceRecords]
   ] as const;
   const selectedWaazCards = [
     ...allWaazCards,
     ["Total Attended", dashboard.cards.totalSubmissions, filteredSubmissions()],
+    ["Thaal Count", thaalCount, filteredSubmissions()],
     ["Total Not Attended", totalNotAttended, notAttendedPath],
     ["Raza Mumineen", dashboard.cards.foundCount, filteredSubmissions({ found: "true" })],
     ["Non-Raza Mumineen", dashboard.cards.notFoundCount, filteredSubmissions({ found: "false" })],
