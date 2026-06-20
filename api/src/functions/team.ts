@@ -37,6 +37,7 @@ app.http("team-search-its", {
               AND itsnumber LIKE @prefix
               AND NULLIF(LTRIM(RTRIM(submitted_name)), '') IS NOT NULL
               AND LOWER(LTRIM(RTRIM(submitted_name))) <> 'mehman'
+              AND LTRIM(RTRIM(submitted_name)) LIKE '% %'
             GROUP BY itsnumber
           )
           SELECT TOP 10 itsnumber, full_name
@@ -82,6 +83,7 @@ app.http("team-directory", {
           WHERE found_in_source = 0
             AND NULLIF(LTRIM(RTRIM(submitted_name)), '') IS NOT NULL
             AND LOWER(LTRIM(RTRIM(submitted_name))) <> 'mehman'
+            AND LTRIM(RTRIM(submitted_name)) LIKE '% %'
           GROUP BY itsnumber
         )
         SELECT itsnumber, full_name

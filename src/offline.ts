@@ -62,8 +62,9 @@ export function searchDirectory(prefix: string, limit = 10) {
 
 export function cacheNamedSubmission(itsnumber: string, submittedName: string) {
   const normalizedIts = itsnumber.replace(/\D/g, "").slice(0, 8);
-  const normalizedName = submittedName.trim();
-  if (!/^\d{8}$/.test(normalizedIts) || !normalizedName || normalizedName.toLowerCase() === "mehman") {
+  const normalizedName = submittedName.trim().replace(/\s+/g, " ");
+  const hasFirstAndLastName = normalizedName.split(" ").filter(Boolean).length >= 2;
+  if (!/^\d{8}$/.test(normalizedIts) || !hasFirstAndLastName || normalizedName.toLowerCase() === "mehman") {
     return;
   }
 
