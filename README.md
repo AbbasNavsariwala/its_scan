@@ -71,6 +71,21 @@ The Android app is a separate Capacitor shell around the same React app. It uses
    ```
 4. In Android Studio, build or run the APK on a connected Android device.
 
+The debug APK is generated at:
+```bash
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+### Android OCR Scanner
+The bundled CameraX/ML Kit scanner runs on-device and is disabled by default.
+
+1. Run `sql/008_ocr_scanner_setting.sql` once on Azure SQL.
+2. Deploy the Web/API changes.
+3. In the Admin Web App, open **App Settings** and enable **Android OCR scanner**.
+4. Install Android version `1.3` (`versionCode 4`) through MDM.
+
+Android refreshes the OCR toggle after login and when the app returns to the foreground. Manual ITS entry remains available when OCR is disabled or camera permission is denied.
+
 Android API config lives in `.env.android`:
 ```bash
 VITE_API_BASE_URL=https://calm-sky-0375ed310.7.azurestaticapps.net/api

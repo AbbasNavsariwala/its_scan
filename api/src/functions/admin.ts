@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { getPool, sql } from "../lib/db.js";
 import { csvResponse, errorResponse, json, requireAuth, requireRole } from "../lib/http.js";
 import { importCsvText, importPublicGoogleSheetXlsx } from "../lib/importService.js";
+import { getOcrScannerSetting, saveOcrScannerSetting } from "../lib/featureSettings.js";
 import {
   getLateCutoffSetting,
   isSubmissionLate,
@@ -833,6 +834,42 @@ app.http("admin-late-cutoff-save", {
       await saveLateCutoffSetting(setting, user.gmailId);
       const rowsRecalculated = await recalculateLateSubmissions(setting);
       return json(200, { setting, rowsRecalculated });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-ocr-scanner-get", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "manage/settings/ocr-scanner",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      return json(200, { setting: await getOcrScannerSetting() });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
+
+app.http("admin-ocr-scanner-save", {
+  methods: ["PUT"],
+  authLevel: "anonymous",
+  route: "manage/settings/ocr-scanner",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin"]);
+      const body = (await request.json()) as { enabled?: boolean };
+      if (typeof body.enabled !== "boolean") {
+        return json(400, { error: "enabled must be boolean." });
+      }
+      const setting = { enabled: body.enabled };
+      await saveOcrScannerSetting(setting, user.gmailId);
+      return json(200, { setting });
     } catch (error) {
       return errorResponse(error);
     }

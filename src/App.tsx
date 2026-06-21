@@ -2,6 +2,7 @@ import { isValidElement, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { Capacitor } from "@capacitor/core";
 import {
   BarChart3,
+  Camera,
   Database,
   Download,
   Eye,
@@ -17,6 +18,8 @@ import {
   UserPlus
 } from "lucide-react";
 import { ApiError, apiFetch, downloadCsv, loadSession, saveSession } from "./api";
+import { cacheOcrScannerSetting, getCachedOcrScannerSetting, refreshOcrScannerSetting, type OcrScannerSetting } from "./featureSettings";
+import { ItsOcrScanner } from "./ocrScanner";
 import {
   cacheNamedSubmission,
   type DirectoryRecord,
@@ -44,7 +47,8 @@ const routes = {
   sourceRecords: "/admin/source-records",
   submissions: "/admin/submissions",
   notAttended: "/admin/not-attended",
-  importBatches: "/admin/import-batches"
+  importBatches: "/admin/import-batches",
+  appSettings: "/admin/app-settings"
 };
 
 const adminApi = {
@@ -60,7 +64,8 @@ const adminApi = {
   notAttendedSubmit: "/manage/not-attended/submit",
   importBatches: "/manage/import-batches",
   importBatchesExport: "/manage/import-batches/export",
-  lateCutoff: "/manage/settings/late-cutoff"
+  lateCutoff: "/manage/settings/late-cutoff",
+  ocrScanner: "/manage/settings/ocr-scanner"
 };
 
 function navigate(path: string) {
@@ -159,6 +164,7 @@ function App() {
       {session.user.role === "admin" && path === routes.notAttended && <NotAttended />}
       {session.user.role === "admin" && path === routes.importBatches && <ImportBatches />}
       {session.user.role === "admin" && path === "/admin/late-cutoff" && <LateCutoffSettings />}
+      {session.user.role === "admin" && path === routes.appSettings && <AppSettings />}
     </Shell>
   );
 }
@@ -347,7 +353,8 @@ function Shell({
     [routes.submissions, "Submissions", History],
     [routes.notAttended, "Not Attended", Database],
     [routes.importBatches, "Import Batches", FileSpreadsheet],
-    ["/admin/late-cutoff", "Late Cutoff", Clock]
+    ["/admin/late-cutoff", "Late Cutoff", Clock],
+    [routes.appSettings, "App Settings", ShieldCheck]
   ] as const;
 
   const teamLinks = [
@@ -442,7 +449,11 @@ function TeamSubmit({ session }: { session: Session }) {
   const [pendingCount, setPendingCount] = useState(() => getPendingSubmissions().length);
   const [syncing, setSyncing] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [ocrEnabled, setOcrEnabled] = useState(() => Capacitor.isNativePlatform() && getCachedOcrScannerSetting().enabled);
   const syncInFlightRef = useRef(false);
+  const scannerOpenRef = useRef(false);
+  const waazValueRef = useRef(waazValue);
+  const isOnlineRef = useRef(isOnline);
   const exactMatch =
     (selectedPerson?.itsnumber === itsnumber ? selectedPerson.full_name : null) ||
     matches.find((match) => match.itsnumber === itsnumber)?.full_name ||
@@ -455,6 +466,14 @@ function TeamSubmit({ session }: { session: Session }) {
     setMatches([]);
     setSelectedPerson(null);
   };
+
+  useEffect(() => {
+    waazValueRef.current = waazValue;
+  }, [waazValue]);
+
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
 
   useEffect(() => {
     if (canChangeWaaz) {
@@ -497,6 +516,33 @@ function TeamSubmit({ session }: { session: Session }) {
   useEffect(() => {
     refreshDirectory()
       .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+
+    const refreshSetting = async () => {
+      try {
+        const setting = await refreshOcrScannerSetting();
+        setOcrEnabled(setting.enabled);
+        if (!setting.enabled && scannerOpenRef.current) {
+          await ItsOcrScanner.stop();
+        }
+      } catch {
+        setOcrEnabled(getCachedOcrScannerSetting().enabled);
+      }
+    };
+    const onResume = () => {
+      if (document.visibilityState === "visible") void refreshSetting();
+    };
+
+    void refreshSetting();
+    window.addEventListener("focus", refreshSetting);
+    document.addEventListener("visibilitychange", onResume);
+    return () => {
+      window.removeEventListener("focus", refreshSetting);
+      document.removeEventListener("visibilitychange", onResume);
+    };
   }, []);
 
   async function syncQueue() {
@@ -548,32 +594,18 @@ function TeamSubmit({ session }: { session: Session }) {
     };
   }, []);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setNotice(null);
-    const effectiveSubmittedName = submittedName.trim() || exactMatch || "";
-    const payload: PendingSubmission = {
-      waazValue,
-      itsnumber,
-      submittedName: effectiveSubmittedName,
-      clientRequestId: crypto.randomUUID(),
-      queuedAt: new Date().toISOString()
-    };
-
+  async function persistSubmission(payload: PendingSubmission) {
     const saveOffline = () => {
       queueSubmission(payload);
       cacheNamedSubmission(payload.itsnumber, payload.submittedName);
       setPendingCount(getPendingSubmissions().length);
-      setNotice({ type: "success", text: "Saved offline. It will sync when internet returns." });
-      clearSubmitForm();
+      return { completed: true, type: "success" as const, message: "Saved offline. It will sync when internet returns." };
     };
 
     let timeout: number | null = null;
     try {
-      if (!isOnline) {
-        saveOffline();
-        return;
+      if (!isOnlineRef.current) {
+        return saveOffline();
       }
 
       const controller = new AbortController();
@@ -584,22 +616,105 @@ function TeamSubmit({ session }: { session: Session }) {
         signal: controller.signal
       });
       cacheNamedSubmission(payload.itsnumber, payload.submittedName);
-      setNotice({ type: "success", text: "Submission saved." });
-      clearSubmitForm();
+      return { completed: true, type: "success" as const, message: "Submission saved." };
     } catch (error) {
       if (error instanceof ApiError && error.status < 500) {
-        setNotice({ type: "error", text: error.message });
-        if (error.status === 409) {
-          clearSubmitForm();
-        }
-      } else {
-        saveOffline();
+        return { completed: error.status === 409, type: "error" as const, message: error.message };
       }
+      return saveOffline();
     } finally {
       if (timeout !== null) {
         window.clearTimeout(timeout);
       }
-      setBusy(false);
+    }
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    const result = await persistSubmission({
+      waazValue,
+      itsnumber,
+      submittedName: submittedName.trim() || exactMatch || "",
+      clientRequestId: crypto.randomUUID(),
+      queuedAt: new Date().toISOString()
+    });
+    setNotice({ type: result.type, text: result.message });
+    if (result.completed) clearSubmitForm();
+    setBusy(false);
+  }
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let disposed = false;
+    const handles: Array<{ remove: () => Promise<void> }> = [];
+
+    const registerListeners = async () => {
+      handles.push(await ItsOcrScanner.addListener("numberConfirmed", async ({ itsnumber: scannedIts }) => {
+        let match = searchDirectory(scannedIts, 20).find((record) => record.itsnumber === scannedIts) ?? null;
+        if (!match && isOnlineRef.current) {
+          try {
+            const payload = await apiFetch<{ results: DirectoryRecord[] }>(`/team/search-its?prefix=${scannedIts}`);
+            match = payload.results.find((record) => record.itsnumber === scannedIts) ?? null;
+          } catch {
+            match = null;
+          }
+        }
+        if (disposed) return;
+        setItsnumber(scannedIts);
+        setSubmittedName(match?.full_name ?? "");
+        setSelectedPerson(match);
+        setMatches([]);
+        await ItsOcrScanner.setLookupResult({ itsnumber: scannedIts, name: match?.full_name ?? "" });
+      }));
+
+      handles.push(await ItsOcrScanner.addListener("submitRequested", async ({ itsnumber: scannedIts, submittedName: scannedName }) => {
+        const result = await persistSubmission({
+          waazValue: waazValueRef.current,
+          itsnumber: scannedIts,
+          submittedName: scannedName,
+          clientRequestId: crypto.randomUUID(),
+          queuedAt: new Date().toISOString()
+        });
+        if (disposed) return;
+        setNotice({ type: result.type, text: result.message });
+        if (result.completed) clearSubmitForm();
+        await ItsOcrScanner.setSubmissionResult({ success: result.completed, message: result.message });
+      }));
+
+      handles.push(await ItsOcrScanner.addListener("scannerClosed", () => {
+        scannerOpenRef.current = false;
+      }));
+      handles.push(await ItsOcrScanner.addListener("scannerResumed", async () => {
+        try {
+          const setting = await refreshOcrScannerSetting();
+          setOcrEnabled(setting.enabled);
+          if (!setting.enabled) await ItsOcrScanner.stop();
+        } catch {
+          // Keep the cached setting while offline.
+        }
+      }));
+      handles.push(await ItsOcrScanner.addListener("scannerError", ({ message }) => {
+        setNotice({ type: "error", text: message });
+      }));
+    };
+
+    void registerListeners();
+    return () => {
+      disposed = true;
+      for (const handle of handles) void handle.remove();
+      if (scannerOpenRef.current) void ItsOcrScanner.stop();
+    };
+  }, []);
+
+  async function startOcrScanner() {
+    setNotice(null);
+    try {
+      await ItsOcrScanner.start();
+      scannerOpenRef.current = true;
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
     }
   }
 
@@ -622,7 +737,14 @@ function TeamSubmit({ session }: { session: Session }) {
         </label>
         <label>
           ITS number
-          <input inputMode="numeric" value={itsnumber} maxLength={8} onChange={(event) => setItsnumber(event.target.value)} />
+          <div className="its-input-row">
+            <input inputMode="numeric" value={itsnumber} maxLength={8} onChange={(event) => setItsnumber(event.target.value)} />
+            {Capacitor.isNativePlatform() && ocrEnabled && (
+              <button className="ocr-button" type="button" aria-label="Open ITS scanner" title="Open ITS scanner" onClick={startOcrScanner}>
+                <Camera size={26} />
+              </button>
+            )}
+          </div>
         </label>
         {visibleMatches.length > 0 && (
           <div className="suggestions">
@@ -1112,6 +1234,51 @@ function LateCutoffSettings() {
         </label>
         <div className="selected-person">Applies from local date: {form.effectiveDate}</div>
         <button className="primary" disabled={busy}>{busy ? "Saving..." : "Save cutoff"}</button>
+        <Notice notice={notice} />
+      </form>
+    </main>
+  );
+}
+
+function AppSettings() {
+  const [setting, setSetting] = useState<OcrScannerSetting>({ enabled: false });
+  const [notice, setNotice] = useState<Notice>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    apiFetch<{ setting: OcrScannerSetting }>(adminApi.ocrScanner)
+      .then((payload) => setSetting(payload.setting))
+      .catch((error) => setNotice({ type: "error", text: (error as Error).message }));
+  }, []);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      const payload = await apiFetch<{ setting: OcrScannerSetting }>(adminApi.ocrScanner, {
+        method: "PUT",
+        body: JSON.stringify(setting)
+      });
+      setSetting(payload.setting);
+      cacheOcrScannerSetting(payload.setting);
+      setNotice({ type: "success", text: payload.setting.enabled ? "Android OCR scanner enabled." : "Android OCR scanner disabled." });
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page narrow">
+      <h1>App Settings</h1>
+      <form className="form-stack" onSubmit={save}>
+        <label className="toggle-row">
+          <input type="checkbox" checked={setting.enabled} onChange={(event) => setSetting({ enabled: event.target.checked })} />
+          Enable Android OCR scanner
+        </label>
+        <button className="primary" disabled={busy}>{busy ? "Saving..." : "Save settings"}</button>
         <Notice notice={notice} />
       </form>
     </main>

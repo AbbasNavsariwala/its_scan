@@ -2,6 +2,7 @@ import { app, type HttpRequest } from "@azure/functions";
 import { getPool, sql } from "../lib/db.js";
 import { errorResponse, json, requireAuth, requireRole } from "../lib/http.js";
 import { getLateCutoffSetting, isSubmissionLate } from "../lib/lateCutoff.js";
+import { getOcrScannerSetting } from "../lib/featureSettings.js";
 import { waazValues, type WaazValue } from "../lib/types.js";
 
 type SubmitBody = {
@@ -10,6 +11,21 @@ type SubmitBody = {
   submittedName?: string;
   clientRequestId?: string;
 };
+
+app.http("team-ocr-scanner-setting", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "team/settings/ocr-scanner",
+  handler: async (request: HttpRequest) => {
+    try {
+      const user = requireAuth(request);
+      requireRole(user, ["admin", "team"]);
+      return json(200, { setting: await getOcrScannerSetting() });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+});
 
 app.http("team-search-its", {
   methods: ["GET"],

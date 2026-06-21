@@ -19,4 +19,7 @@ exec_sql "$SQL_DATABASE" < sql/002_create_indexes.sql
 echo "Running late cutoff migration..."
 exec_sql "$SQL_DATABASE" < sql/004_late_cutoff.sql
 
+echo "Running OCR scanner setting migration..."
+exec_sql "$SQL_DATABASE" < sql/008_ocr_scanner_setting.sql
+
 echo "Migrations complete."

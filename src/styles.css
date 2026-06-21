@@ -277,6 +277,29 @@ select:focus {
   border-color: var(--accent);
 }
 
+.its-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.ocr-button {
+  width: 58px;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: #ffffff;
+  background: var(--accent);
+}
+
+.ocr-button:focus,
+.ocr-button:hover {
+  outline: 3px solid var(--focus);
+}
+
 .password-field {
   position: relative;
   display: grid;
@@ -730,6 +753,11 @@ th span {
     min-height: 58px;
     font-size: 20px;
     padding: 0 14px;
+  }
+
+  .ocr-button {
+    width: 64px;
+    min-height: 58px;
   }
 
   input[type="checkbox"] {
