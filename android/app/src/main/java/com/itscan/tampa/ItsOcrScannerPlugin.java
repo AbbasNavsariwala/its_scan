@@ -108,7 +108,7 @@ public class ItsOcrScannerPlugin extends Plugin {
 
     static void emitClosed() {
         ItsOcrScannerPlugin plugin = activePlugin.get();
-        if (plugin != null) plugin.notifyListeners("scannerClosed", new JSObject());
+        if (plugin != null) plugin.notifyListeners("scannerClosed", new JSObject(), true);
     }
 
     static void emitResumed() {

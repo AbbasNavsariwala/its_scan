@@ -1,5 +1,6 @@
 package com.itscan.tampa;
 
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -130,6 +131,9 @@ public class OcrScannerActivity extends AppCompatActivity {
         nameInput = new EditText(this);
         nameInput.setHint("Name if not found");
         nameInput.setTextSize(18);
+        nameInput.setTextColor(Color.rgb(31, 52, 38));
+        nameInput.setHintTextColor(Color.rgb(93, 112, 99));
+        nameInput.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(73, 116, 86)));
         nameInput.setSingleLine(true);
         nameInput.setVisibility(View.GONE);
         nameInput.setMinimumHeight(dp(54));

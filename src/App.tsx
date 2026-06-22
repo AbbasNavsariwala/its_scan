@@ -662,10 +662,6 @@ function TeamSubmit({ session }: { session: Session }) {
           }
         }
         if (disposed) return;
-        setItsnumber(scannedIts);
-        setSubmittedName(match?.full_name ?? "");
-        setSelectedPerson(match);
-        setMatches([]);
         await ItsOcrScanner.setLookupResult({ itsnumber: scannedIts, name: match?.full_name ?? "" });
       }));
 
@@ -678,8 +674,6 @@ function TeamSubmit({ session }: { session: Session }) {
           queuedAt: new Date().toISOString()
         });
         if (disposed) return;
-        setNotice({ type: result.type, text: result.message });
-        if (result.completed) clearSubmitForm();
         await ItsOcrScanner.setSubmissionResult({ success: result.completed, message: result.message });
       }));
 

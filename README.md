@@ -82,7 +82,7 @@ The bundled CameraX/ML Kit scanner runs on-device and is disabled by default.
 1. Run `sql/008_ocr_scanner_setting.sql` once on Azure SQL.
 2. Deploy the Web/API changes.
 3. In the Admin Web App, open **App Settings** and enable **Android OCR scanner**.
-4. Install Android version `1.5` (`versionCode 6`) through MDM.
+4. Install Android version `1.6` (`versionCode 7`) through MDM.
 
 Android refreshes the OCR toggle after login and when the app returns to the foreground. Manual ITS entry remains available when OCR is disabled or camera permission is denied.
 
