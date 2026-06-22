@@ -152,12 +152,14 @@ public class OcrScannerActivity extends AppCompatActivity {
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         root.addView(panel, panelParams);
 
-        int panelBottomPadding = dp(20);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
             Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            panel.setPadding(dp(18), dp(16), dp(18), panelBottomPadding + systemBars.bottom);
+            Insets keyboard = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            panel.setPadding(dp(18), dp(16), dp(18), dp(20));
+            panelParams.bottomMargin = Math.max(systemBars.bottom, keyboard.bottom);
             closeParams.topMargin = systemBars.top + dp(12);
             torchParams.topMargin = systemBars.top + dp(12);
+            panel.setLayoutParams(panelParams);
             closeButton.setLayoutParams(closeParams);
             torchButton.setLayoutParams(torchParams);
             return windowInsets;

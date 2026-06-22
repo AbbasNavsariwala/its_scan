@@ -685,6 +685,8 @@ function TeamSubmit({ session }: { session: Session }) {
 
       handles.push(await ItsOcrScanner.addListener("scannerClosed", () => {
         scannerOpenRef.current = false;
+        clearSubmitForm();
+        setNotice(null);
       }));
       handles.push(await ItsOcrScanner.addListener("scannerResumed", async () => {
         try {
@@ -710,6 +712,7 @@ function TeamSubmit({ session }: { session: Session }) {
 
   async function startOcrScanner() {
     setNotice(null);
+    clearSubmitForm();
     try {
       await ItsOcrScanner.start();
       scannerOpenRef.current = true;
