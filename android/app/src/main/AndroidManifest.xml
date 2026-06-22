@@ -30,6 +30,7 @@
         <activity
             android:name=".OcrScannerActivity"
             android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppTheme.NoActionBar"
             android:exported="false" />
 

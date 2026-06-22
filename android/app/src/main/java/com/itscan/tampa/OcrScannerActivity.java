@@ -27,6 +27,9 @@ import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
@@ -148,7 +151,19 @@ public class OcrScannerActivity extends AppCompatActivity {
 
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         root.addView(panel, panelParams);
+
+        int panelBottomPadding = dp(20);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            panel.setPadding(dp(18), dp(16), dp(18), panelBottomPadding + systemBars.bottom);
+            closeParams.topMargin = systemBars.top + dp(12);
+            torchParams.topMargin = systemBars.top + dp(12);
+            closeButton.setLayoutParams(closeParams);
+            torchButton.setLayoutParams(torchParams);
+            return windowInsets;
+        });
         setContentView(root);
+        ViewCompat.requestApplyInsets(root);
 
         bindPreview(previewView);
     }
@@ -247,7 +262,7 @@ public class OcrScannerActivity extends AppCompatActivity {
     private boolean insideGuide(Rect bounds, int imageWidth, int imageHeight) {
         float centerX = bounds.exactCenterX() / Math.max(imageWidth, 1);
         float centerY = bounds.exactCenterY() / Math.max(imageHeight, 1);
-        return centerX >= 0.08f && centerX <= 0.92f && centerY >= 0.24f && centerY <= 0.64f;
+        return centerX >= 0.08f && centerX <= 0.92f && centerY >= 0.14f && centerY <= 0.48f;
     }
 
     private void extractCandidates(String rawText, Set<String> candidates) {
@@ -420,8 +435,8 @@ public class OcrScannerActivity extends AppCompatActivity {
             super.onDraw(canvas);
             float left = getWidth() * 0.08f;
             float right = getWidth() * 0.92f;
-            float top = getHeight() * 0.24f;
-            float bottom = getHeight() * 0.64f;
+            float top = getHeight() * 0.14f;
+            float bottom = getHeight() * 0.48f;
             RectF guide = new RectF(left, top, right, bottom);
             canvas.drawRect(0, 0, getWidth(), top, shade);
             canvas.drawRect(0, bottom, getWidth(), getHeight(), shade);
