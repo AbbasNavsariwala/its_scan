@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "android:build": "vite build --mode android && cap sync android",
+    "android:apk": "npm run android:build && cd android && ./gradlew assembleDebug",
     "android:open": "cap open android",
     "android:sync": "cap sync android",
     "storage:dev": "azurite --location .azurite --silent",
