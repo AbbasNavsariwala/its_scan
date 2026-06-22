@@ -1601,6 +1601,7 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
   const [columns, setColumns] = useState<string[]>([]);
   const initializedColumnConfig = useRef("");
   const skipColumnConfigSave = useRef(false);
+  const columnPickerRef = useRef<HTMLDetailsElement>(null);
   const defaultColumnWidth = 220;
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [resize, setResize] = useState<{ column: string; startX: number; startWidth: number } | null>(null);
@@ -1620,6 +1621,18 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
     }
     localStorage.setItem(`${tableColumnConfigPrefix}${columnConfigKey}`, JSON.stringify(columns));
   }, [columnConfigKey, columns]);
+
+  useEffect(() => {
+    const closeColumnPicker = (event: PointerEvent) => {
+      const picker = columnPickerRef.current;
+      if (picker?.open && event.target instanceof Node && !picker.contains(event.target)) {
+        picker.open = false;
+      }
+    };
+
+    document.addEventListener("pointerdown", closeColumnPicker);
+    return () => document.removeEventListener("pointerdown", closeColumnPicker);
+  }, []);
 
   useEffect(() => {
     if (!resize) {
@@ -1668,7 +1681,7 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
   return (
     <div className={`table-block ${resize ? "is-resizing" : ""}`}>
       <div className="column-picker-row">
-        <details className="column-picker">
+        <details className="column-picker" ref={columnPickerRef}>
           <summary>Columns ({columns.length}/{availableColumns.length})</summary>
           <div className="column-picker-menu">
             <div className="column-picker-actions">
