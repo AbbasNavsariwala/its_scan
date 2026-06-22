@@ -1428,23 +1428,27 @@ function NotAttended() {
         </div>
       </div>
       <Notice notice={notice} />
-      {waazValue && (
-        <label className="table-search">
-          Search
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Mumin Id, name, Jamaat, city" />
-        </label>
-      )}
-      <div className="bulk-actions">
-        <label className="toggle-row">
-          <input type="checkbox" checked={allSelected} disabled={filteredRows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
-          Select all visible
-        </label>
-        <button className="primary" type="button" disabled={!waazValue || selected.size === 0 || submitting} onClick={submitSelected}>
-          {submitting ? "Submitting..." : `Submit ${selected.size} as Attended`}
-        </button>
-      </div>
       {!waazValue && <p className="muted">Select a Waaz day to view only records that have not attended that Waaz.</p>}
-      {waazValue && <Table rows={tableRows} />}
+      {waazValue && (
+        <section className="record-table-panel">
+          <div className="record-table-toolbar">
+            <label className="table-search">
+              Search
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Mumin Id, name, Jamaat, city" />
+            </label>
+            <div className="bulk-actions">
+              <label className="toggle-row">
+                <input type="checkbox" checked={allSelected} disabled={filteredRows.length === 0} onChange={(event) => toggleAll(event.target.checked)} />
+                Select all visible
+              </label>
+              <button className="primary" type="button" disabled={!waazValue || selected.size === 0 || submitting} onClick={submitSelected}>
+                {submitting ? "Submitting..." : `Submit ${selected.size} as Attended`}
+              </button>
+            </div>
+          </div>
+          <Table rows={tableRows} columnConfigKey="not-attended" />
+        </section>
+      )}
     </main>
   );
 }
@@ -1533,15 +1537,19 @@ function DataPage({
           </button>
         )}
       </div>
-      {searchable && (
-        <label className="table-search">
-          Search
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search any table value" />
-        </label>
-      )}
-      {searchable && search.trim() && <p className="muted">Showing {filteredRows.length} of {rows.length}</p>}
       <Notice notice={notice} />
-      <Table rows={searchable ? filteredRows : rows} />
+      <section className="record-table-panel">
+        {searchable && (
+          <div className="record-table-toolbar">
+            <label className="table-search">
+              Search
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search any table value" />
+            </label>
+            {search.trim() && <p className="muted">Showing {filteredRows.length} of {rows.length}</p>}
+          </div>
+        )}
+        <Table rows={searchable ? filteredRows : rows} columnConfigKey={dataKey} />
+      </section>
     </main>
   );
 }
@@ -1573,11 +1581,45 @@ function withSearchParams(path: string, params: Record<string, string>) {
   return `${path}${separator}${query}`;
 }
 
-function Table({ rows }: { rows: Record<string, unknown>[] }) {
-  const columns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
+const tableColumnConfigPrefix = "its-scan-table-columns:";
+
+function loadTableColumnOrder(key: string, availableColumns: string[]) {
+  const raw = localStorage.getItem(`${tableColumnConfigPrefix}${key}`);
+  if (!raw) return availableColumns;
+  try {
+    const saved = JSON.parse(raw) as unknown;
+    if (!Array.isArray(saved)) return availableColumns;
+    return saved.filter((column): column is string => typeof column === "string" && availableColumns.includes(column));
+  } catch {
+    localStorage.removeItem(`${tableColumnConfigPrefix}${key}`);
+    return availableColumns;
+  }
+}
+
+function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unknown>[]; columnConfigKey?: string }) {
+  const availableColumns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
+  const [columns, setColumns] = useState<string[]>([]);
+  const initializedColumnConfig = useRef("");
+  const skipColumnConfigSave = useRef(false);
   const defaultColumnWidth = 220;
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
   const [resize, setResize] = useState<{ column: string; startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    if (availableColumns.length === 0 || initializedColumnConfig.current === columnConfigKey) return;
+    skipColumnConfigSave.current = true;
+    setColumns(loadTableColumnOrder(columnConfigKey, availableColumns));
+    initializedColumnConfig.current = columnConfigKey;
+  }, [availableColumns, columnConfigKey]);
+
+  useEffect(() => {
+    if (initializedColumnConfig.current !== columnConfigKey) return;
+    if (skipColumnConfigSave.current) {
+      skipColumnConfigSave.current = false;
+      return;
+    }
+    localStorage.setItem(`${tableColumnConfigPrefix}${columnConfigKey}`, JSON.stringify(columns));
+  }, [columnConfigKey, columns]);
 
   useEffect(() => {
     if (!resize) {
@@ -1617,8 +1659,40 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
     });
   }
 
+  function toggleColumn(column: string, checked: boolean) {
+    setColumns((current) => checked
+      ? [...current.filter((value) => value !== column), column]
+      : current.filter((value) => value !== column));
+  }
+
   return (
     <div className={`table-block ${resize ? "is-resizing" : ""}`}>
+      <div className="column-picker-row">
+        <details className="column-picker">
+          <summary>Columns ({columns.length}/{availableColumns.length})</summary>
+          <div className="column-picker-menu">
+            <div className="column-picker-actions">
+              <button type="button" onClick={() => setColumns([])}>Clear all</button>
+              <button type="button" onClick={() => setColumns(availableColumns)}>Reset</button>
+            </div>
+            {availableColumns.map((column) => {
+              const order = columns.indexOf(column);
+              return (
+                <label key={column} className="column-picker-option">
+                  <input
+                    type="checkbox"
+                    checked={order >= 0}
+                    onChange={(event) => toggleColumn(column, event.target.checked)}
+                  />
+                  <span className="column-order">{order >= 0 ? order + 1 : ""}</span>
+                  <span>{column}</span>
+                </label>
+              );
+            })}
+          </div>
+        </details>
+      </div>
+      {columns.length === 0 ? <p className="muted table-empty-columns">Select columns to display.</p> : (
       <div className="table-wrap">
         <table>
           <thead>
@@ -1645,6 +1719,7 @@ function Table({ rows }: { rows: Record<string, unknown>[] }) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
