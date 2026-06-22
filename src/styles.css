@@ -681,6 +681,20 @@ th {
   font-size: 13px;
 }
 
+.table-block.has-pinned-column th:first-child {
+  left: 0;
+  z-index: 5;
+  box-shadow: 3px 0 0 var(--border);
+}
+
+.table-block.has-pinned-column td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--surface);
+  box-shadow: 3px 0 0 var(--border);
+}
+
 th span {
   display: block;
   padding-right: 10px;

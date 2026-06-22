@@ -1446,7 +1446,7 @@ function NotAttended() {
               </button>
             </div>
           </div>
-          <Table rows={tableRows} columnConfigKey="not-attended" />
+          <Table rows={tableRows} columnConfigKey="not-attended" pinnedColumn="Select" />
         </section>
       )}
     </main>
@@ -1596,7 +1596,15 @@ function loadTableColumnOrder(key: string, availableColumns: string[]) {
   }
 }
 
-function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unknown>[]; columnConfigKey?: string }) {
+function Table({
+  rows,
+  columnConfigKey = "default",
+  pinnedColumn
+}: {
+  rows: Record<string, unknown>[];
+  columnConfigKey?: string;
+  pinnedColumn?: string;
+}) {
   const availableColumns = useMemo(() => Object.keys(rows[0] ?? {}), [rows]);
   const [columns, setColumns] = useState<string[]>([]);
   const initializedColumnConfig = useRef("");
@@ -1609,9 +1617,12 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
   useEffect(() => {
     if (availableColumns.length === 0 || initializedColumnConfig.current === columnConfigKey) return;
     skipColumnConfigSave.current = true;
-    setColumns(loadTableColumnOrder(columnConfigKey, availableColumns));
+    const savedColumns = loadTableColumnOrder(columnConfigKey, availableColumns);
+    setColumns(pinnedColumn && availableColumns.includes(pinnedColumn)
+      ? [pinnedColumn, ...savedColumns.filter((column) => column !== pinnedColumn)]
+      : savedColumns);
     initializedColumnConfig.current = columnConfigKey;
-  }, [availableColumns, columnConfigKey]);
+  }, [availableColumns, columnConfigKey, pinnedColumn]);
 
   useEffect(() => {
     if (initializedColumnConfig.current !== columnConfigKey) return;
@@ -1658,7 +1669,7 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
   }
 
   function columnStyle(column: string): CSSProperties {
-    const width = columnWidths[column] ?? defaultColumnWidth;
+    const width = columnWidths[column] ?? (column === pinnedColumn ? 120 : defaultColumnWidth);
     return { width, minWidth: width, maxWidth: width };
   }
 
@@ -1668,25 +1679,28 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
     setResize({
       column,
       startX: event.clientX,
-      startWidth: columnWidths[column] ?? defaultColumnWidth
+      startWidth: columnWidths[column] ?? (column === pinnedColumn ? 120 : defaultColumnWidth)
     });
   }
 
   function toggleColumn(column: string, checked: boolean) {
+    if (column === pinnedColumn) return;
     setColumns((current) => checked
       ? [...current.filter((value) => value !== column), column]
       : current.filter((value) => value !== column));
   }
 
   return (
-    <div className={`table-block ${resize ? "is-resizing" : ""}`}>
+    <div className={`table-block ${resize ? "is-resizing" : ""} ${pinnedColumn ? "has-pinned-column" : ""}`}>
       <div className="column-picker-row">
         <details className="column-picker" ref={columnPickerRef}>
           <summary>Columns ({columns.length}/{availableColumns.length})</summary>
           <div className="column-picker-menu">
             <div className="column-picker-actions">
-              <button type="button" onClick={() => setColumns([])}>Clear all</button>
-              <button type="button" onClick={() => setColumns(availableColumns)}>Reset</button>
+              <button type="button" onClick={() => setColumns(pinnedColumn ? [pinnedColumn] : [])}>Clear all</button>
+              <button type="button" onClick={() => setColumns(pinnedColumn
+                ? [pinnedColumn, ...availableColumns.filter((column) => column !== pinnedColumn)]
+                : availableColumns)}>Reset</button>
             </div>
             {availableColumns.map((column) => {
               const order = columns.indexOf(column);
@@ -1695,6 +1709,7 @@ function Table({ rows, columnConfigKey = "default" }: { rows: Record<string, unk
                   <input
                     type="checkbox"
                     checked={order >= 0}
+                    disabled={column === pinnedColumn}
                     onChange={(event) => toggleColumn(column, event.target.checked)}
                   />
                   <span className="column-order">{order >= 0 ? order + 1 : ""}</span>
