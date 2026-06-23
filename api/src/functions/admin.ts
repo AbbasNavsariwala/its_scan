@@ -78,21 +78,21 @@ const submissionSourceDetailSelect = `
   p.full_name AS source_current_name,
   p.age AS source_age,
   p.gender AS source_gender,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') AS source_hof_id,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') AS source_jamaat,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') AS source_idara,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') AS source_category,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.prefix') AS source_prefix,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.title') AS source_title,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') AS source_venue_waaz,
+  CAST(NULL AS NVARCHAR(255)) AS source_hof_id,
+  CAST(NULL AS NVARCHAR(255)) AS source_jamaat,
+  CAST(NULL AS NVARCHAR(255)) AS source_idara,
+  CAST(NULL AS NVARCHAR(255)) AS source_category,
+  CAST(NULL AS NVARCHAR(255)) AS source_prefix,
+  CAST(NULL AS NVARCHAR(255)) AS source_title,
+  CAST(NULL AS NVARCHAR(255)) AS source_venue_waaz,
   p.city AS source_city,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.local_mehman') AS source_local_mehman,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.arr_place_date') AS source_arr_place_date,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.flight_code') AS source_flight_code,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.whatsapp_link_clicked') AS source_whatsapp_link_clicked,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.daily_trans') AS source_daily_trans,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.acc_arranged_at') AS source_acc_arranged_at,
-  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.acc_zone') AS source_acc_zone
+  CAST(NULL AS NVARCHAR(255)) AS source_local_mehman,
+  CAST(NULL AS NVARCHAR(255)) AS source_arr_place_date,
+  CAST(NULL AS NVARCHAR(255)) AS source_flight_code,
+  CAST(NULL AS NVARCHAR(255)) AS source_whatsapp_link_clicked,
+  CAST(NULL AS NVARCHAR(255)) AS source_daily_trans,
+  CAST(NULL AS NVARCHAR(255)) AS source_acc_arranged_at,
+  CAST(NULL AS NVARCHAR(255)) AS source_acc_zone
 `;
 
 app.http("admin-dashboard", {
@@ -282,11 +282,6 @@ app.http("admin-submissions", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
@@ -341,11 +336,6 @@ app.http("admin-submissions-export", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') LIKE @q OR
-          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
