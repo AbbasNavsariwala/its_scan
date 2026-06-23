@@ -41,7 +41,11 @@ function base64ToBytes(value: string) {
   return bytes;
 }
 
-async function deriveVerifier(password: string, salt: Uint8Array, gmailId: string, rounds: number) {
+function toArrayBuffer(bytes: Uint8Array) {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+async function deriveVerifier(password: string, salt: ArrayBuffer, gmailId: string, rounds: number) {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error("Offline login is not available in this browser.");
@@ -100,7 +104,7 @@ export async function saveOfflineProfile(session: Session, password: string) {
   if (!password || !globalThis.crypto?.subtle) return;
 
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  const verifier = await deriveVerifier(password, salt, session.user.gmailId, iterations);
+  const verifier = await deriveVerifier(password, toArrayBuffer(salt), session.user.gmailId, iterations);
   const profile: OfflineProfile = {
     gmailId: normalizeGmailId(session.user.gmailId),
     user: session.user,
@@ -127,7 +131,7 @@ export async function verifyOfflineLogin(gmailId: string, password: string): Pro
     throw new Error("Offline login is not available in this browser.");
   }
 
-  const verifier = await deriveVerifier(password, base64ToBytes(profile.salt), profile.gmailId, profile.iterations);
+  const verifier = await deriveVerifier(password, toArrayBuffer(base64ToBytes(profile.salt)), profile.gmailId, profile.iterations);
   if (verifier !== profile.verifier) {
     throw new Error("Invalid offline credentials.");
   }

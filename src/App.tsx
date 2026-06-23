@@ -130,6 +130,9 @@ function App() {
   }, [session]);
 
   const logout = async () => {
+    if (!session) {
+      return;
+    }
     const currentUser = session.user;
     if (navigator.onLine && getPendingSubmissions().length > 0) {
       try {
