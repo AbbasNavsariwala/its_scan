@@ -26,7 +26,8 @@ app.http("auth-warmup", {
       context.log(`Login services ready in ${Date.now() - startedAt}ms`);
       return json(200, { ready: true });
     } catch (error) {
-      return errorResponse(error);
+      context.error("Login warmup failed", error);
+      return json(503, { error: "Database connection is not ready. Please retry in a moment." });
     }
   }
 });
