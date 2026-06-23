@@ -20,6 +20,7 @@ import {
 import { ApiError, apiFetch, downloadCsv, loadSession, saveSession } from "./api";
 import { cacheOcrScannerSetting, getCachedOcrScannerSetting, refreshOcrScannerSetting, type OcrScannerSetting } from "./featureSettings";
 import { ItsOcrScanner } from "./ocrScanner";
+import { hasOfflineProfile, removeOfflineProfile, saveOfflineProfile, verifyOfflineLogin } from "./offlineAuth";
 import {
   cacheNamedSubmission,
   type DirectoryRecord,
@@ -85,6 +86,9 @@ function App() {
 
   useEffect(() => {
     const onExpired = () => {
+      if (getPendingSubmissions().length > 0) {
+        window.alert("Your online session expired. Pending submissions are still saved on this device. Reconnect and sign in again to sync them.");
+      }
       setSession(null);
       navigate(routes.login);
     };
@@ -126,6 +130,7 @@ function App() {
   }, [session]);
 
   const logout = async () => {
+    const currentUser = session.user;
     if (navigator.onLine && getPendingSubmissions().length > 0) {
       try {
         await syncPendingSubmissions();
@@ -139,6 +144,9 @@ function App() {
       }
     }
     saveSession(null);
+    if (hasOfflineProfile(currentUser.gmailId) && window.confirm("Remove offline login from this device too? Pending submissions will stay saved.")) {
+      removeOfflineProfile(currentUser.gmailId);
+    }
     setSession(null);
     navigate(routes.login);
   };
@@ -175,7 +183,9 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const [warmingUp, setWarmingUp] = useState(true);
+  const [showOfflineLogin, setShowOfflineLogin] = useState(false);
   const warmupPromiseRef = useRef<Promise<void> | null>(null);
+  const canTryOffline = gmailId.trim().length > 0 && password.length > 0 && hasOfflineProfile(gmailId);
 
   useEffect(() => {
     const warmup = apiFetch<{ ready: boolean }>("/auth/warmup", {}, null)
@@ -185,19 +195,52 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
     warmupPromiseRef.current = warmup;
   }, []);
 
+  function isNetworkLoginError(error: unknown) {
+    if (!navigator.onLine) return true;
+    const message = String((error as Error)?.message ?? error ?? "").toLowerCase();
+    return message.includes("failed to fetch") || message.includes("network") || message.includes("timeout") || message.includes("aborted") || message.includes("load failed");
+  }
+
+  async function continueOffline() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const session = await verifyOfflineLogin(gmailId, password);
+      saveSession(session);
+      onLogin(session);
+    } catch (error) {
+      setNotice({ type: "error", text: (error as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setNotice(null);
     try {
+      if (!navigator.onLine) {
+        const session = await verifyOfflineLogin(gmailId, password);
+        saveSession(session);
+        onLogin(session);
+        return;
+      }
+
       await warmupPromiseRef.current;
       const session = await apiFetch<Session>("/auth/login", {
         method: "POST",
         body: JSON.stringify({ gmailId, password })
       }, null);
+      await saveOfflineProfile(session, password).catch(() => undefined);
       saveSession(session);
       onLogin(session);
     } catch (error) {
+      if (canTryOffline && isNetworkLoginError(error)) {
+        setShowOfflineLogin(true);
+        setNotice({ type: "error", text: "Online login could not connect. You can continue offline on this device." });
+        return;
+      }
       setNotice({ type: "error", text: (error as Error).message });
     } finally {
       setBusy(false);
@@ -219,6 +262,11 @@ function LoginPage({ onLogin }: { onLogin: (session: Session) => void }) {
           <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
         </label>
         <button className="primary" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+        {(showOfflineLogin || (!navigator.onLine && canTryOffline)) && (
+          <button className="secondary" type="button" disabled={busy || !canTryOffline} onClick={continueOffline}>
+            Continue offline
+          </button>
+        )}
         <Notice notice={notice} />
       </form>
     </main>
@@ -309,6 +357,10 @@ function ChangePassword() {
         method: "PUT",
         body: JSON.stringify({ currentPassword: form.currentPassword, newPassword: form.newPassword })
       });
+      const session = loadSession();
+      if (session) {
+        await saveOfflineProfile(session, form.newPassword).catch(() => undefined);
+      }
       setForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setNotice({ type: "success", text: "Password changed." });
     } catch (error) {
@@ -1459,19 +1511,53 @@ function ImportBatches() {
 
 const dataPageCachePrefix = "its-scan-data-page:";
 
+function dataPageCacheKey(path: string, dataKey: string) {
+  return `${dataPageCachePrefix}${dataKey}:${path}`;
+}
+
 function loadDataPageCache(path: string, dataKey: string) {
-  const raw = localStorage.getItem(`${dataPageCachePrefix}${dataKey}:${path}`);
+  const key = dataPageCacheKey(path, dataKey);
+  const raw = localStorage.getItem(key);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as Record<string, unknown>[];
   } catch {
-    localStorage.removeItem(`${dataPageCachePrefix}${dataKey}:${path}`);
+    localStorage.removeItem(key);
     return null;
   }
 }
 
+function pruneDataPageCaches(keepKey: string) {
+  const keys: string[] = [];
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(dataPageCachePrefix) && key !== keepKey) {
+      keys.push(key);
+    }
+  }
+
+  for (const key of keys) {
+    localStorage.removeItem(key);
+  }
+}
+
 function saveDataPageCache(path: string, dataKey: string, rows: Record<string, unknown>[]) {
-  localStorage.setItem(`${dataPageCachePrefix}${dataKey}:${path}`, JSON.stringify(rows));
+  const key = dataPageCacheKey(path, dataKey);
+  const payload = JSON.stringify(rows);
+  try {
+    localStorage.setItem(key, payload);
+  } catch (error) {
+    pruneDataPageCaches(key);
+    try {
+      localStorage.setItem(key, payload);
+    } catch {
+      console.warn("Skipping record cache because browser storage quota is full.", {
+        key,
+        rows: rows.length,
+        message: (error as Error).message
+      });
+    }
+  }
 }
 
 function filterRows(rows: Record<string, unknown>[], search: string) {
