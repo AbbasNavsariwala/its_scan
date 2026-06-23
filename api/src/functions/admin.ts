@@ -52,24 +52,24 @@ type BulkAttendBody = {
 
 const sourceRecordSelect = `
   itsnumber AS [Mumin Id],
-  JSON_VALUE(extra_json, '$.hof_id') AS [Hof Id],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.hof_id') AS [Hof Id],
   full_name AS Fullname,
   gender AS Gender,
   age AS Age,
-  JSON_VALUE(extra_json, '$.jamaat') AS Jamaat,
-  JSON_VALUE(extra_json, '$.idara') AS Idara,
-  JSON_VALUE(extra_json, '$.category') AS Category,
-  JSON_VALUE(extra_json, '$.prefix') AS Prefix,
-  JSON_VALUE(extra_json, '$.title') AS Title,
-  JSON_VALUE(extra_json, '$.venue_waaz') AS [Venue (Waaz)],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.jamaat') AS Jamaat,
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.idara') AS Idara,
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.category') AS Category,
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.prefix') AS Prefix,
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.title') AS Title,
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.venue_waaz') AS [Venue (Waaz)],
   city AS City,
-  JSON_VALUE(extra_json, '$.local_mehman') AS [Local/Mehman],
-  JSON_VALUE(extra_json, '$.arr_place_date') AS [Arr Place Date],
-  JSON_VALUE(extra_json, '$.flight_code') AS [Flight Code],
-  JSON_VALUE(extra_json, '$.whatsapp_link_clicked') AS [Whatsapp Link Clicked?],
-  JSON_VALUE(extra_json, '$.daily_trans') AS [Daily Trans],
-  JSON_VALUE(extra_json, '$.acc_arranged_at') AS [Acc Arranged At],
-  JSON_VALUE(extra_json, '$.acc_zone') AS [Acc. Zone],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.local_mehman') AS [Local/Mehman],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.arr_place_date') AS [Arr Place Date],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.flight_code') AS [Flight Code],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.whatsapp_link_clicked') AS [Whatsapp Link Clicked?],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.daily_trans') AS [Daily Trans],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_arranged_at') AS [Acc Arranged At],
+  JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_zone') AS [Acc. Zone],
   effective_from,
   updated_at
 `;
@@ -78,21 +78,21 @@ const submissionSourceDetailSelect = `
   p.full_name AS source_current_name,
   p.age AS source_age,
   p.gender AS source_gender,
-  JSON_VALUE(p.extra_json, '$.hof_id') AS source_hof_id,
-  JSON_VALUE(p.extra_json, '$.jamaat') AS source_jamaat,
-  JSON_VALUE(p.extra_json, '$.idara') AS source_idara,
-  JSON_VALUE(p.extra_json, '$.category') AS source_category,
-  JSON_VALUE(p.extra_json, '$.prefix') AS source_prefix,
-  JSON_VALUE(p.extra_json, '$.title') AS source_title,
-  JSON_VALUE(p.extra_json, '$.venue_waaz') AS source_venue_waaz,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') AS source_hof_id,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') AS source_jamaat,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') AS source_idara,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') AS source_category,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.prefix') AS source_prefix,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.title') AS source_title,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') AS source_venue_waaz,
   p.city AS source_city,
-  JSON_VALUE(p.extra_json, '$.local_mehman') AS source_local_mehman,
-  JSON_VALUE(p.extra_json, '$.arr_place_date') AS source_arr_place_date,
-  JSON_VALUE(p.extra_json, '$.flight_code') AS source_flight_code,
-  JSON_VALUE(p.extra_json, '$.whatsapp_link_clicked') AS source_whatsapp_link_clicked,
-  JSON_VALUE(p.extra_json, '$.daily_trans') AS source_daily_trans,
-  JSON_VALUE(p.extra_json, '$.acc_arranged_at') AS source_acc_arranged_at,
-  JSON_VALUE(p.extra_json, '$.acc_zone') AS source_acc_zone
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.local_mehman') AS source_local_mehman,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.arr_place_date') AS source_arr_place_date,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.flight_code') AS source_flight_code,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.whatsapp_link_clicked') AS source_whatsapp_link_clicked,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.daily_trans') AS source_daily_trans,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.acc_arranged_at') AS source_acc_arranged_at,
+  JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.acc_zone') AS source_acc_zone
 `;
 
 app.http("admin-dashboard", {
@@ -151,26 +151,26 @@ app.http("admin-source-records", {
       const where = q
         ? `WHERE is_current = 1 AND (
           itsnumber LIKE @q OR
-          JSON_VALUE(extra_json, '$.hof_id') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
           full_name LIKE @q OR
           CAST(age AS NVARCHAR(30)) LIKE @q OR
           gender LIKE @q OR
-          JSON_VALUE(extra_json, '$.jamaat') LIKE @q OR
-          JSON_VALUE(extra_json, '$.idara') LIKE @q OR
-          JSON_VALUE(extra_json, '$.category') LIKE @q OR
-          JSON_VALUE(extra_json, '$.prefix') LIKE @q OR
-          JSON_VALUE(extra_json, '$.title') LIKE @q OR
-          JSON_VALUE(extra_json, '$.venue_waaz') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.idara') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.category') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.prefix') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.title') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           phone LIKE @q OR
           email LIKE @q OR
           city LIKE @q OR
-          JSON_VALUE(extra_json, '$.local_mehman') LIKE @q OR
-          JSON_VALUE(extra_json, '$.arr_place_date') LIKE @q OR
-          JSON_VALUE(extra_json, '$.flight_code') LIKE @q OR
-          JSON_VALUE(extra_json, '$.whatsapp_link_clicked') LIKE @q OR
-          JSON_VALUE(extra_json, '$.daily_trans') LIKE @q OR
-          JSON_VALUE(extra_json, '$.acc_arranged_at') LIKE @q OR
-          JSON_VALUE(extra_json, '$.acc_zone') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.local_mehman') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.arr_place_date') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.flight_code') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.whatsapp_link_clicked') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.daily_trans') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_arranged_at') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_zone') LIKE @q OR
           state LIKE @q OR
           country LIKE @q OR
           CONVERT(NVARCHAR(30), effective_from, 126) LIKE @q OR
@@ -208,26 +208,26 @@ app.http("admin-source-records-export", {
       const where = q
         ? `WHERE is_current = 1 AND (
           itsnumber LIKE @q OR
-          JSON_VALUE(extra_json, '$.hof_id') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
           full_name LIKE @q OR
           CAST(age AS NVARCHAR(30)) LIKE @q OR
           gender LIKE @q OR
-          JSON_VALUE(extra_json, '$.jamaat') LIKE @q OR
-          JSON_VALUE(extra_json, '$.idara') LIKE @q OR
-          JSON_VALUE(extra_json, '$.category') LIKE @q OR
-          JSON_VALUE(extra_json, '$.prefix') LIKE @q OR
-          JSON_VALUE(extra_json, '$.title') LIKE @q OR
-          JSON_VALUE(extra_json, '$.venue_waaz') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.idara') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.category') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.prefix') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.title') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           phone LIKE @q OR
           email LIKE @q OR
           city LIKE @q OR
-          JSON_VALUE(extra_json, '$.local_mehman') LIKE @q OR
-          JSON_VALUE(extra_json, '$.arr_place_date') LIKE @q OR
-          JSON_VALUE(extra_json, '$.flight_code') LIKE @q OR
-          JSON_VALUE(extra_json, '$.whatsapp_link_clicked') LIKE @q OR
-          JSON_VALUE(extra_json, '$.daily_trans') LIKE @q OR
-          JSON_VALUE(extra_json, '$.acc_arranged_at') LIKE @q OR
-          JSON_VALUE(extra_json, '$.acc_zone') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.local_mehman') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.arr_place_date') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.flight_code') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.whatsapp_link_clicked') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.daily_trans') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_arranged_at') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(extra_json) = 1 THEN extra_json ELSE NULL END, '$.acc_zone') LIKE @q OR
           state LIKE @q OR
           country LIKE @q OR
           CONVERT(NVARCHAR(30), effective_from, 126) LIKE @q OR
@@ -282,11 +282,11 @@ app.http("admin-submissions", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.hof_id') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.jamaat') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.idara') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.category') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.venue_waaz') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
@@ -341,11 +341,11 @@ app.http("admin-submissions-export", {
           p.full_name LIKE @q OR
           CAST(p.age AS NVARCHAR(30)) LIKE @q OR
           p.gender LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.hof_id') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.jamaat') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.idara') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.category') LIKE @q OR
-          JSON_VALUE(p.extra_json, '$.venue_waaz') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') LIKE @q OR
+          JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') LIKE @q OR
           p.phone LIKE @q OR
           p.email LIKE @q OR
           p.city LIKE @q OR
@@ -438,16 +438,16 @@ app.http("admin-not-attended", {
           )
           SELECT TOP 1000
             p.itsnumber AS [Mumin Id],
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.hof_id') ELSE NULL END AS [Hof Id],
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.hof_id') AS [Hof Id],
             p.full_name AS Fullname,
             p.gender AS Gender,
             p.age AS Age,
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.jamaat') ELSE NULL END AS Jamaat,
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.idara') ELSE NULL END AS Idara,
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.category') ELSE NULL END AS Category,
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.venue_waaz') ELSE NULL END AS [Venue (Waaz)],
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.jamaat') AS Jamaat,
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.idara') AS Idara,
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.category') AS Category,
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.venue_waaz') AS [Venue (Waaz)],
             p.city AS City,
-            CASE WHEN ISJSON(p.extra_json) = 1 THEN JSON_VALUE(p.extra_json, '$.local_mehman') ELSE NULL END AS [Local/Mehman]
+            JSON_VALUE(CASE WHEN ISJSON(p.extra_json) = 1 THEN p.extra_json ELSE NULL END, '$.local_mehman') AS [Local/Mehman]
           FROM not_attended p
           ORDER BY p.itsnumber
         `);
