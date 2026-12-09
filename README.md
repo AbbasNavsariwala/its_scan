@@ -1,6 +1,26 @@
 # ITS Scan
 
-Admin and Team web app for managing source person records by ITS number and collecting Waaz attendance submissions.
+**Fast, offline-capable attendee check-in for community events.**
+
+ITS Scan lets volunteers check people in by typing a name or scanning a member's ITS number with a phone camera. Records come back in milliseconds, and organizers get a live view of attendance for each day of an event.
+
+**In production:** 15,000+ scans across 10 community events.
+
+<!-- Add screenshots: admin dashboard, team lookup screen, Android OCR scanner -->
+
+## Why it exists
+Community events often run check-in on paper lists or shared spreadsheets, so organizers can't see attendance until it's over. ITS Scan gives them daily numbers as the event grows, which helps them plan food (less waste), transport, traffic and crowd management.
+
+## Features
+- **Type-ahead search** against Azure SQL that fills in a person's details as you type
+- **On-device OCR scanner** (Android, CameraX + ML Kit) that reads an ITS number and looks it up instantly
+- **Offline mode** so volunteers can keep working on a weak connection
+- **Admin dashboard** with daily scan reports, CSV import/export, user management and feature toggles
+- **Duplicate-submission protection** and late-cutoff rules
+- **CI/CD** to Azure Static Web Apps through GitHub Actions
+
+## Tech stack
+React · TypeScript · Vite · Azure Functions · Azure SQL · Capacitor (Android) · ML Kit
 
 ## What Is Included
 - React + TypeScript + Vite frontend.
